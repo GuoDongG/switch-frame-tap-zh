@@ -1,32 +1,130 @@
 # Switch Frame Tap 简体中文汉化版 (v0.7.23)
 
-> 本仓库基于原版开源项目 [TomasUribe/switch-frame-tap](https://github.com/TomasUribe/switch-frame-tap) (`v0.7.23`) 进行简体中文完整汉化，遵循 **GPL-2.0** 开源协议发布。  
-> **汉化版仓库地址：** <https://github.com/GuoDongG/switch-frame-tap-zh>
+[![Latest Release](https://img.shields.io/github/v/release/GuoDongG/switch-frame-tap-zh?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC)](https://github.com/GuoDongG/switch-frame-tap-zh/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/GuoDongG/switch-frame-tap-zh/total?label=%E6%80%BB%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/GuoDongG/switch-frame-tap-zh/releases)
+[![License: GPL-2.0](https://img.shields.io/badge/License-GPL--2.0-blue.svg)](LICENSE)
+[![Upstream](https://img.shields.io/badge/Upstream-TomasUribe%2Fswitch--frame--tap%20v0.7.23-lightgrey)](https://github.com/TomasUribe/switch-frame-tap)
 
-## 汉化内容与特性
+**免采集卡将 Nintendo Switch / Switch Lite 画面与声音串流到电脑：支持 USB-C 有线或局域网无线传输，最高原生 1080p 60fps，并支持 MP4 录制、原分辨率截图及 USB 摄像头模式。**
 
-### 1. Windows 查看器（`SwitchFrameTap.exe`）
-- 通过 **Win32 GDI**（优先 `Microsoft YaHei UI`，支持高 DPI 屏幕像素对齐与动态 `2048x2048` 字形缓存）原生渲染 UTF-8 简体中文，替代原版仅含 ASCII 字符的内置字库。
-- 全量汉化主界面、设置抽屉、手柄与键鼠映射界面、画面调节、性能监控浮层（HUD）、MP4 录制状态、更新提示及 Switch 实时状态说明，完整兼容原有 `viewer.ini` 与命令行参数。
-- 随附中文使用说明 `README-WINDOWS.txt`。
+> 本项目基于原版开源项目 [TomasUribe/switch-frame-tap](https://github.com/TomasUribe/switch-frame-tap)（`v0.7.23`）制作简体中文汉化分支，遵循 **GPL-2.0** 协议开源。  
+> **汉化版下载与反馈：** <https://github.com/GuoDongG/switch-frame-tap-zh/releases/latest>
 
-### 2. Switch 端（`.ovl` 悬浮插件 + `.nro` 管理端 + `zh-Hans.json` 语言包）
-- **悬浮插件（`switch/.overlays/switch-frame-tap.ovl`）**：迁移至 [ppkantorski/libultrahand](https://github.com/ppkantorski/libultrahand)（带 `ULTR` 标识），无论主机或 Ultrahand 当前设定为何种系统语言均能渲染简体中文，且支持读取外置 `sdmc:/config/switch-frame-tap/lang/zh-Hans.json`。
-- **管理端应用（`switch/switch-frame-tap/switch-frame-tap.nro`）**：接入主机系统简体中文字库（`PlSharedFontType_ChineseSimplified`）与多字体回退、支持中文 UTF-8 自动换行，并支持通过 `jansson` 读取外置 `sdmc:/config/switch-frame-tap/lang/zh-Hans.json`。
-- **外置语言包（`config/switch-frame-tap/lang/zh-Hans.json`）**：覆盖 Switch 端全部 325 条静态与动态词条（使用 `{...}` 安全占位符）；即使删除该文件，程序仍默认显示内置简体中文。
+<p align="center">
+  <img src="docs/hero-switch-to-pc.jpg" width="88%" alt="Switch 通过 USB-C 线直连电脑实时串流画面" />
+</p>
 
-## 安装方法
-
-前往本仓库 **[Releases](https://github.com/GuoDongG/switch-frame-tap-zh/releases)** 下载对应压缩包：
-- **Switch 端**：下载 `*-zh-switch.zip`，将包内的 `atmosphere`、`switch`、`config` 目录解压合并覆盖到 Switch TF 卡根目录（不会覆盖个人 `config.ini`），重启主机生效。
-- **Windows 端**：下载 `*-zh-windows-viewer.zip` 解压后运行 `SwitchFrameTap.exe`（请保持同目录所有 `.dll` 完整，首次使用 USB 模式需先通过 [Zadig](https://zadig.akeo.ie/) 安装 `WinUSB` 驱动）。
-
-## 构建与协议说明
-- **Windows 查看器**：在 Windows 下运行 `powershell -File tools/raw-recv/build-windows-viewer.ps1 -Version "0.7.23"`（自动拉取 Zig `0.16.0`、SDL2、libusb 与 FFmpeg 8.1 LGPL 共享库）。
-- **Switch 悬浮插件与管理端**：在 `devkitA64` + `libnx` 环境下分别进入 `overlay/` 与 `manager/` 执行 `make -j8`（悬浮插件已附带 `overlay/lib/libultrahand`，含 GPL-2.0 / CC-BY-4.0 许可）。
-- **开源协议**：遵循原项目 **GPL-2.0**（详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)）。以下为原项目完整英文文档：
+| Switch 管理端（串流设置页） | Switch 管理端（版本更新页） |
+|---|---|
+| ![Switch 管理端串流设置页面](docs/zh-manager-stream.png) | ![Switch 管理端更新页面](docs/zh-manager-updates.png) |
 
 ---
+
+## 本汉化版覆盖内容
+
+- **Windows 查看器（`SwitchFrameTap.exe`）**
+  - 使用 **Win32 GDI**（优先 `Microsoft YaHei UI`，高 DPI 对齐 + 动态 `2048x2048` 字形缓存）原生绘制 UTF-8 简体中文，替代原版仅支持英文 ASCII 的内置点阵字库。
+  - 完整汉化主界面、设置抽屉、手柄与键鼠映射菜单、画面微调、性能监控浮层（HUD）、MP4 录制状态与错误提示，完整兼容原版 `viewer.ini` 与命令行参数。
+  - 包内附带中文图文操作说明 [README-WINDOWS.txt](tools/raw-recv/README-WINDOWS.txt)。
+- **Switch 端管理应用（`switch/switch-frame-tap/switch-frame-tap.nro`）**
+  - 接入 Switch 系统内置简体中文字库（`PlSharedFontType_ChineseSimplified`），支持标准字库与中文字库自动回退、中文 UTF-8 自动换行及系统截图相册查看。
+  - 支持通过 `jansson` 加载外置翻译文件 `sdmc:/config/switch-frame-tap/lang/zh-Hans.json`。
+- **Switch 游戏内悬浮插件（`switch/.overlays/switch-frame-tap.ovl`）**
+  - 迁移至 [ppkantorski/libultrahand](https://github.com/ppkantorski/libultrahand)（`ULTR` 标识），无论主机或 Ultrahand 当前设置为中文还是英文系统语言，均可正常渲染简体中文并读取外置 `zh-Hans.json`。
+- **外置简体中文语言包（[config/switch-frame-tap/lang/zh-Hans.json](config/switch-frame-tap/lang/zh-Hans.json)）**
+  - 收录 Switch 端全部 **325** 条静态与动态词条（采用 `{...}` 安全占位符）；**即使删除该文件，`.nro` 与 `.ovl` 仍默认内置显示简体中文**，有自定义翻译需要时按需修改即可。
+- **后台系统模块与自动更新源**
+  - 后台 sysmodule（`0100000000000C20` / `0C21`）无界面文本，完整保留上游 `v0.7.23` 原版二进制确保稳定性。
+  - Windows 查看器与 Switch 管理端的自动更新检查均已切换至本仓库 `GuoDongG/switch-frame-tap-zh`，升级压缩包不会覆盖你的个人 `config.ini` 与 `viewer.ini`。
+
+---
+
+## 快速上手（仅需两步）
+
+### 环境准备
+- 已运行 **Atmosphère（大气层）** 的 Switch（支持固件 21–23；固件 23.5.0 需 v0.7.23 或更新版本）。
+- 一台 **Windows 10/11** 电脑（如使用 Linux / macOS / Android 接收端，可展开底部原版英文文档或到上游仓库获取对应客户端）。
+- **USB-C 转 USB-A 数据线**（接电脑 USB-A 口，**不建议 C-to-C**，否则 Switch 可能切为主机供电端导致电脑识别不到），或 Switch 与电脑处于**同一局域网 / 手机热点**。
+
+### 第一步：安装 Switch 端整合包
+1. 前往 **[Releases 最新版本](https://github.com/GuoDongG/switch-frame-tap-zh/releases/latest)** 下载 `switch-frame-tap-0.7.23-zh-switch.zip`。
+2. 通过读卡器或 Hekate USB 存储模式，将压缩包内的 `atmosphere`、`switch`、`config` 三个文件夹直接解压合并覆盖到 TF 卡根目录：
+   ```text
+   atmosphere/contents/0100000000000C20/         后台串流系统模块（原版二进制）
+   atmosphere/contents/0100000000000C21/         启动器与内存助手
+   switch/switch-frame-tap/switch-frame-tap.nro  中文管理端（自制程序菜单打开）
+   switch/.overlays/switch-frame-tap.ovl         中文悬浮插件（Tesla / Ultrahand）
+   config/switch-frame-tap/lang/zh-Hans.json     外置简体中文语言包（325 条）
+   ```
+3. 重启 Switch（压缩包不含 `config.ini`，老用户升级覆盖不会丢失配置）。开机进入桌面约 **30 秒**后后台模块会自动启动。
+
+### 第二步：运行 Windows 查看器（含首次 USB 驱动配置）
+1. 在同一个 Release 页面下载 `switch-frame-tap-0.7.23-zh-windows-viewer.zip`，解压到一个可写目录（请保留同目录所有 `.dll`，不要单独移动 `SwitchFrameTap.exe`）。
+2. **仅首次使用 USB 串流需要安装 WinUSB 驱动：**
+   - 保证 Switch 已开机且后台模块已运行（开机后等待 ~30 秒），用 **USB-C 转 USB-A 线**连接 Switch 与电脑。
+   - 下载并打开 [Zadig](https://zadig.akeo.ie/) → 菜单点击 **`Options -> List All Devices`**。
+   - 在下拉框中找到并选中 **`Switch Frame Tap`**（务必核对 USB ID 为 **`1209 5F1E`**，切勿误选键盘/鼠标等其它设备）。
+   - 右侧目标驱动保持 **`WinUSB`**，点击 **`Install Driver`**（或 `Replace Driver`）等待安装完成。
+3. 双击运行 **`SwitchFrameTap.exe`**（若 Windows SmartScreen 提示未签名，点击“更多信息 -> 仍要运行”）。在 Switch 上打开任意游戏，几秒后画面与声音就会自动出现在电脑窗口中。
+
+---
+
+## 常用玩法与进阶功能
+
+### 三种连接方式对比
+
+| 连接方式 | 设置方法（修改后需重启 Switch） | 适用场景与特点 |
+|---|---|---|
+| **USB — 电脑接收端**（默认） | Switch 默认即可；查看器端 `Tab` 切为 USB | 掌机模式延迟最低（约 45–60ms）、音画同步、画质最高且不吃路由器带宽 |
+| **网络串流（支持底座模式）** | Switch 管理端「串流 -> 连接方式」选 `网络串流` 并重启；查看器按 `Tab` 切为网络（或按 `I` 输 IP） | 支持插底座输出原版 1080p，也支持手机热点；网络波动时会自动降码率保流畅。端口为 TCP `9950` / UDP `9951`，首次需允许 Windows 防火墙放行专用网络 |
+| **USB — 摄像头模式（OBS / 聊天软件）** | Switch 管理端选 `USB — 摄像头 (OBS)`（H.264 1080p60）或 `USB — 摄像头 (通用)`（免驱 NV12 720p25 / 432p60），重启 | 将 Switch 模拟为 `Switch Frame Tap Camera`：OBS 添加视频采集设备并将缓冲设为禁用即可；**此模式仅画面无音频** |
+
+### Windows 查看器常用快捷键
+
+| 按键 | 功能说明 |
+|---|---|
+| `Esc` | 打开 / 关闭设置面板（全屏下按 Esc 也可退出全屏） |
+| `F11` / 双击画面 / 鼠标中键 | 切换全屏显示（全屏下 `Alt+左键拖动` 平移、`Ctrl+滚轮` 缩放、`Ctrl+点击` 重置） |
+| `Tab` | 切换 **USB / 网络** 连接模式（自动记忆） |
+| `I` | （网络等待界面）手动输入 Switch 局域网 IP 地址 |
+| `R` | 开始 / 停止录制 **MP4**（无损直录主机 H.264 + AAC 音频，保存于系统 `视频\Switch Frame Tap`） |
+| `M` | 游戏声音静音 / 取消静音 |
+| `O` 或 `F3` | 循环切换性能监控浮层（`关闭 -> FPS -> 图表 -> 完整信息`） |
+| `P` | 快速打开画面色彩调节（亮度、对比度、饱和度、伽马、锐度） |
+| `G` | 快速打开键鼠 / 手柄控制模拟 Switch 设置（需在 Switch 端「实验功能」先启用） |
+| `U` / `F9` / `Y` | 切换 GPU 超分（`关闭 / AMD FSR 1 / NVIDIA NIS / RTX VSR`）/ 超分锐度 / OpenGL 缩放倍率 |
+| `V` / `A` / `B` | 开关垂直同步（Vsync）/ 锁定 16:9 比例 / 切换无边框窗口（开启后可直接拖动画面移动） |
+
+### 掌机 1080p60、禁录游戏声音与扩展工具
+- **掌机下开 1080p60**：Switch 连上网络后，进入管理端 **「扩展工具」** 页即可一键在线下载安装 `Ultrahand Overlay`、`SaltyNX`、`ReverseNX-RT` 和超频工具（`sys-clk` 或 `Horizon OC`）。在游戏内呼出悬浮插件切换为 **主机模式 (1080p)**，并搭配 CPU 1785 MHz 或管理端「画面 -> 串流时加速内存」即可稳定高帧率串流。
+- **特定游戏没声音**（例如《任天堂明星大乱斗 特别版》等禁止系统录屏的游戏）：在管理端「串流」或悬浮插件打开 **`禁录游戏声音补丁`**（内置 `dvr-patches`）后重启 Switch 即可。
+- **游戏内原生截图**：在管理端「截图」页打开开关并设置组合键（默认 **`L3 + R3`**），随时将游戏画面无损保存为原生分辨率 PNG 到 `sdmc:/switch/switch-frame-tap/screenshots/`（也可设为同时存入系统相册）。
+- **自定义词条翻译**：直接用支持 UTF-8（无 BOM）的编辑器（如 VS Code、Notepad++）修改 TF 卡上的 `sdmc:/config/switch-frame-tap/lang/zh-Hans.json`，保留 `{...}` 变量占位符，重新打开悬浮插件或管理端即刻生效。
+
+---
+
+## 常见问题排查
+
+- **开机报错或想临时禁用后台模块**：开机按住主机 **音量 +（Volume Up）** 键可让大气层跳过所有 `contents` 自制系统模块；或插读卡器删掉 TF 卡中的 `atmosphere/contents/0100000000000C20/` 与 `0100000000000C21/`。本软件不修改系统 NAND 或引导程序。
+- **Windows 查看器一直显示等待连接 / 日志提示 `host did NOT configure us`**：请改用 **USB-C 转 USB-A** 线接入电脑 USB-A 口，并检查 Zadig 是否已为 `1209:5F1E` 安装 `WinUSB`；如果之前安装过 SysDVR（`18D1:4EE0`），请先移除或禁用 SysDVR 模块再重启。
+- **网络模式提示 `connection refused` / 找不到主机**：必须先在 Switch 管理端将连接方式切换为 `网络串流` 并**重启 Switch**；并确保未拦截本地防火墙，或按 `I` 手动填入 Switch 在管理端首页显示的 IP。
+- **模块没启动 / 自制插件太多冲突**：打开管理端 **「安装检查」** 页面查看可用系统内存（部分第三方插件过多会耗尽共享内存）；排错提交日志时请收集 TF 卡 `sdmc:/config/switch-frame-tap/log.txt`、`log.prev.txt` 与 `launcher.txt`（建议使用读卡器或 Hekate UMS 读取，不要通过 MTP 拷贝，以免崩溃断电时日志尾部损坏）。
+
+---
+
+## 从源码构建与开源协议
+
+- **Windows 查看器**：在 Windows 下运行：
+  ```powershell
+  powershell -File tools/raw-recv/build-windows-viewer.ps1 -Version "0.7.23"
+  ```
+  （自动配置 Zig `0.16.0`、SDL2、libusb 与 FFmpeg 8.1 LGPL 共享库，不修改系统环境变量）
+- **Switch 悬浮插件与管理端**：在 `devkitA64` + `libnx` 环境下分别进入 `overlay/` 与 `manager/` 执行 `make -j8`（悬浮插件已随源码附带 `overlay/lib/libultrahand`，包含 GPL-2.0 / CC-BY-4.0 许可声明）。
+- **Switch 安装包额外说明**：见 [README-SWITCH-ZH.txt](README-SWITCH-ZH.txt)。
+- **开源协议**：遵循原项目 **GPL-2.0**（详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)）。原作者信息、技术原理、硬件限制与完整致谢见下方折叠的原版英文文档。
+
+<details>
+<summary>点击展开原版英文文档 (Original English README - TomasUribe/switch-frame-tap v0.7.23)</summary>
 
 # Switch Frame Tap
 
@@ -1091,3 +1189,5 @@ Forks are welcome and no permission is needed.
 GPL-2.0. `tier4/applet-mitm` links libstratosphere and ships a patch against
 it, so it is a derivative of Atmosphère and could not be anything else. See
 [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+</details>
