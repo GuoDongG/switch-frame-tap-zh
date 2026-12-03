@@ -2,13 +2,15 @@
 
 [![Latest Release](https://img.shields.io/github/v/release/GuoDongG/switch-frame-tap-zh?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC)](https://github.com/GuoDongG/switch-frame-tap-zh/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/GuoDongG/switch-frame-tap-zh/total?label=%E6%80%BB%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/GuoDongG/switch-frame-tap-zh/releases)
+[![Bilibili](https://img.shields.io/badge/Bilibili-%E6%9E%9C%E5%86%BBClavie-fb7299?logo=bilibili&logoColor=white)](https://space.bilibili.com/167375418)
 [![License: GPL-2.0](https://img.shields.io/badge/License-GPL--2.0-blue.svg)](LICENSE)
 [![Upstream](https://img.shields.io/badge/Upstream-TomasUribe%2Fswitch--frame--tap%20v0.7.23-lightgrey)](https://github.com/TomasUribe/switch-frame-tap)
 
 **免采集卡将 Nintendo Switch / Switch Lite 画面与声音串流到电脑：支持 USB-C 有线或局域网无线传输，最高原生 1080p 60fps，并支持 MP4 录制、原分辨率截图及 USB 摄像头模式。**
 
 > 本项目基于原版开源项目 [TomasUribe/switch-frame-tap](https://github.com/TomasUribe/switch-frame-tap)（`v0.7.23`）制作简体中文汉化分支，遵循 **GPL-2.0** 协议开源。  
-> **汉化版下载与反馈：** <https://github.com/GuoDongG/switch-frame-tap-zh/releases/latest>
+> **汉化版下载：** <https://github.com/GuoDongG/switch-frame-tap-zh/releases/latest>  
+> **汉化作者 B 站：** [果冻Clavie (UID: 167375418)](https://space.bilibili.com/167375418)
 
 <p align="center">
   <img src="docs/hero-switch-to-pc.jpg" width="88%" alt="Switch 通过 USB-C 线直连电脑实时串流画面" />
@@ -42,7 +44,7 @@
 ## 快速上手（仅需两步）
 
 ### 环境准备
-- 已运行 **Atmosphère（大气层）** 的 Switch（支持固件 21–23；固件 23.5.0 需 v0.7.23 或更新版本）。
+- 已运行 **Atmosphère（大气层）** 的 Switch（官方支持固件 **21–23**，固件 23.5.0 需 v0.7.23 或更新版本；**19.x 等低版本固件**在管理端「安装检查」中开启 **`允许在未测试固件上运行`** 后实测也可使用，但目前存在**花屏 Bug**）。
 - 一台 **Windows 10/11** 电脑（如使用 Linux / macOS / Android 接收端，可展开底部原版英文文档或到上游仓库获取对应客户端）。
 - **USB-C 转 USB-A 数据线**（接电脑 USB-A 口，**不建议 C-to-C**，否则 Switch 可能切为主机供电端导致电脑识别不到），或 Switch 与电脑处于**同一局域网 / 手机热点**。
 
@@ -109,6 +111,15 @@
 - **Windows 查看器一直显示等待连接 / 日志提示 `host did NOT configure us`**：请改用 **USB-C 转 USB-A** 线接入电脑 USB-A 口，并检查 Zadig 是否已为 `1209:5F1E` 安装 `WinUSB`；如果之前安装过 SysDVR（`18D1:4EE0`），请先移除或禁用 SysDVR 模块再重启。
 - **网络模式提示 `connection refused` / 找不到主机**：必须先在 Switch 管理端将连接方式切换为 `网络串流` 并**重启 Switch**；并确保未拦截本地防火墙，或按 `I` 手动填入 Switch 在管理端首页显示的 IP。
 - **模块没启动 / 自制插件太多冲突**：打开管理端 **「安装检查」** 页面查看可用系统内存（部分第三方插件过多会耗尽共享内存）；排错提交日志时请收集 TF 卡 `sdmc:/config/switch-frame-tap/log.txt`、`log.prev.txt` 与 `launcher.txt`（建议使用读卡器或 Hekate UMS 读取，不要通过 MTP 拷贝，以免崩溃断电时日志尾部损坏）。
+- **低版本系统（如 19.x）花屏现象**：官方底层串流引擎仅在 **21.x–23.x** 固件完整验证过；在 **19.x** 上于「安装检查」中开启 **`允许在未测试固件上运行`**（`allow_untested_firmware = 1`）后虽然能连接出图，但已知存在**画面花屏 Bug**。建议尝试关闭 Windows 查看器设置里的 **`硬件解码`**（切回软件解码）排查是否由显卡硬解引起，或将系统日志 `log.txt` 发至 Issues / B 站评论区协助定位。
+
+---
+
+## 汉化维护与交流
+
+- **哔哩哔哩（B 站）：** [果冻Clavie (UID: 167375418)](https://space.bilibili.com/167375418) —— 欢迎三连支持、交流使用教程与系统版本实测反馈
+- **问题反馈：** [GitHub Issues](https://github.com/GuoDongG/switch-frame-tap-zh/issues)
+- **致谢与支持说明：** 本软件底层核心开发与开源版权归原作者 [TomasUribe](https://github.com/TomasUribe/switch-frame-tap) 所有，本仓库仅负责简体中文汉化维护与编译打包。
 
 ---
 
