@@ -1,6 +1,8 @@
 /*
  * The PC preview's stand-in for libnx: only what manager/source/main.cpp
  * uses, answering as a console that streams (preview.cpp sets the state).
+ *
+ * Modified 2026-12-03: added PlSharedFontType_ChineseSimplified enum value.
  */
 #pragma once
 #include <cstdint>
@@ -50,7 +52,7 @@ inline void splExit() {}
 inline Result splGetConfig(SplConfigItem, u64 *out) { *out = (UINT64_C(1) << 56) | (UINT64_C(12) << 48) | (UINT64_C(0) << 40); return 0; }
 
 enum PlServiceType { PlServiceType_User };
-enum PlSharedFontType { PlSharedFontType_Standard, PlSharedFontType_NintendoExt };
+enum PlSharedFontType { PlSharedFontType_Standard, PlSharedFontType_ChineseSimplified, PlSharedFontType_NintendoExt };
 struct PlFontData { void *address; u32 size; };
 inline Result plInitialize(PlServiceType) { return 0; }
 inline void plExit() {}

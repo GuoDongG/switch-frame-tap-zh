@@ -8,13 +8,17 @@
  * sample per frame shown (hud_frame) and one summary a second (hud_second);
  * hud_draw paints it in the picture's own coordinates (the renderer's logical
  * size is the stream size), scaled so 720p and 1080p look the same. Needs
- * menu.h's text_draw and fill. */
+ * menu.h's text_draw and fill.
+ *
+ * Modified 2026-12-03: Simplified Chinese HUD labels and contrast tuning.
+ */
 
 enum { HUD_OFF = 0, HUD_FPS, HUD_GRAPHS, HUD_FULL, HUD_MODES };
 static const char *const hud_mode_name[HUD_MODES] = { "off", "FPS", "graphs", "full" };
+static const char *const hud_mode_label[HUD_MODES] = { "关闭", "FPS", "图表", "完整信息" };
 static int g_hud = HUD_OFF;
 static Uint64 g_hud_toast = 0;          /* when the "Stats overlay: ..." note was set */
-static char g_hud_toast_text[112] = "";  /* v0.7.11: another note instead (vsync, decoder) */
+static char g_hud_toast_text[192] = "";  /* v0.7.11: another note instead (vsync, decoder) */
 static int g_vsync = 1;                  /* on by default: smooth, no tear (V toggles; off = lower latency) */
 static const char *g_dec_mode = "";      /* v0.7.11: "1 thread" / "2 threads (slow PC)" */
 
@@ -100,12 +104,12 @@ static void hud_toast(const char *text)
 /* ---- drawing --------------------------------------------------------- */
 
 static const SDL_Color hud_ink   = { 236, 239, 244, 255 };
-static const SDL_Color hud_dim   = { 160, 168, 182, 255 };
+static const SDL_Color hud_dim   = { 190, 198, 212, 255 };
 static const SDL_Color hud_good  = { 120, 220, 140, 255 };
 static const SDL_Color hud_warn  = { 245, 200, 90, 255 };
 static const SDL_Color hud_bad   = { 240, 100, 90, 255 };
 static const SDL_Color hud_blue  = { 110, 170, 250, 255 };
-static const SDL_Color hud_panel = { 10, 12, 16, 170 };
+static const SDL_Color hud_panel = { 10, 12, 16, 205 };
 
 static void hud_text(SDL_Renderer *ren, const char *s, int x, int y, int px, int bold, SDL_Color c, int align)
 {
@@ -159,7 +163,7 @@ static void hud_graph(SDL_Renderer *ren, int x, int y, int w, int h, const char 
             fill(ren, bx0, gy + gh - ha - hb, bx1 - bx0 > 1 ? bx1 - bx0 - (gw >= 2 * HUD_N) : 1, hb, c2);
         }
     }
-    char t[96];
+    char t[128];
     const float last = n ? hud_at(r, n - 1) + (stack ? hud_at(stack, n - 1) : 0.0f) : 0.0f;
     /* the label, then its legend in the bars' own colours */
     int lx = x + 8;
@@ -167,7 +171,7 @@ static void hud_graph(SDL_Renderer *ren, int x, int y, int w, int h, const char 
     lx += text_width(label, 15, 1) + 10;
     if (leg1) { text_draw(ren, leg1, lx, y + 3, 15, 1, lc1, 0); lx += text_width(leg1, 15, 1) + 6; }
     if (leg2) { text_draw(ren, "+", lx, y + 3, 15, 1, hud_dim, 0); lx += text_width("+", 15, 1) + 6; text_draw(ren, leg2, lx, y + 3, 15, 1, lc2, 0); }
-    snprintf(t, sizeof(t), "%.1f %s  (max %.0f)", last, unit, mx / 1.1f);
+    snprintf(t, sizeof(t), "%.1f %s  (峰值 %.0f)", last, unit, mx / 1.1f);
     text_draw(ren, t, x + w - 8, y + 3, 15, 0, hud_ink, 2);
 }
 
@@ -191,15 +195,15 @@ static void hud_sgraph(SDL_Renderer *ren, int x, int y, int w, int h, const char
         for (int i = 0; i < r->n; i++) pts[i].y -= 1;      /* 2 px thick */
         SDL_RenderDrawLines(ren, pts, r->n);
     }
-    char t[96];
+    char t[128];
     text_draw(ren, label, x + 8, y + 3, 15, 1, hud_dim, 0);
-    snprintf(t, sizeof(t), "%.1f %s  (60 s, max %.0f)", r->n ? hud_sat(r, r->n - 1) : 0.0f, unit, mx / 1.1f);
+    snprintf(t, sizeof(t), "%.1f %s  (60秒, 峰值 %.0f)", r->n ? hud_sat(r, r->n - 1) : 0.0f, unit, mx / 1.1f);
     text_draw(ren, t, x + w - 8, y + 3, 15, 0, hud_ink, 2);
 }
 
 static float ui_left_inset720(SDL_Renderer *ren, int W, int H);    /* ui.h: the top-left Controller button */
 
-/* W x H: the picture (the renderer's logical size); conn: "USB" / "Network ..." */
+/* W x H: the picture (the renderer's logical size); conn: "USB" / "网络 ..." */
 static void hud_draw(SDL_Renderer *ren, int W, int H, const char *conn, const char *rec)
 {
     if (H <= 0 || text_init(ren) != 0) return;    /* the font, if the menu has not loaded it yet */
@@ -218,9 +222,9 @@ static void hud_draw(SDL_Renderer *ren, int W, int H, const char *conn, const ch
     const double since_toast = (double)(now - g_hud_toast) / (double)SDL_GetPerformanceFrequency();
     if (g_hud_toast && since_toast >= 1.5) g_hud_toast = 0;
     if (g_hud_toast) {
-        char t[112];
+        char t[192];
         if (g_hud_toast_text[0]) snprintf(t, sizeof(t), "%s", g_hud_toast_text);
-        else snprintf(t, sizeof(t), "Stats overlay: %s", hud_mode_name[g_hud]);
+        else snprintf(t, sizeof(t), "统计浮层：%s", hud_mode_label[g_hud]);
         const int tw = text_width(t, 18, 1) + 44;
         ui_rrect(ren, (w720 - tw) / 2, 646, tw, 40, 20, (SDL_Color){ 22, 25, 31, 235 });
         text_draw(ren, t, w720 / 2, 655, 18, 1, hud_ink, 1);
@@ -234,12 +238,12 @@ static void hud_draw(SDL_Renderer *ren, int W, int H, const char *conn, const ch
         hud_text(ren, t, ix + 8, 12, 26, 1, fc, 0);
     } else if (g_hud == HUD_GRAPHS) {
         ui_rrect(ren, ix, 10, 470, 34, 8, hud_panel);
-        snprintf(t, sizeof(t), "%.1f fps   %.1f Mbps   latency %.0f ms", g_hs.fps, g_hs.mbps, g_hs.pc + g_hs.con);
+        snprintf(t, sizeof(t), "%.1f fps   %.1f Mbps   延迟 %.0f ms", g_hs.fps, g_hs.mbps, g_hs.pc + g_hs.con);
         text_draw(ren, t, ix + 10, 16, 19, 1, fc, 0);
         const float ft[] = { 16.7f, 33.3f };
-        hud_graph(ren, ix, 50, 470, 96, "FRAME TIME", "ms", &h_gap, hud_good, NULL, hud_good, 20.0f, ft, 2, 0, NULL, hud_ink, NULL, hud_ink);
+        hud_graph(ren, ix, 50, 470, 96, "帧间隔", "ms", &h_gap, hud_good, NULL, hud_good, 20.0f, ft, 2, 0, NULL, hud_ink, NULL, hud_ink);
         const float lt[] = { 50.0f, 100.0f };
-        hud_graph(ren, ix, 152, 470, 96, "LATENCY", "ms", &h_con, hud_blue, &h_pc, hud_warn, 40.0f, lt, 2, 0, "Switch", hud_blue, "PC", hud_warn);
+        hud_graph(ren, ix, 152, 470, 96, "延迟", "ms", &h_con, hud_blue, &h_pc, hud_warn, 40.0f, lt, 2, 0, "主机", hud_blue, "电脑", hud_warn);
     } else if (g_hud == HUD_FULL) {
         /* numbers on the left, graphs on the right */
         const int lx = ix, ly = 10, lw = 340;
@@ -250,37 +254,37 @@ static void hud_draw(SDL_Renderer *ren, int W, int H, const char *conn, const ch
         snprintf(t, sizeof(t), "%.1f fps", g_hs.fps);
         text_draw(ren, t, lx + 12, y - 2, 30, 1, fc, 0);
         y += 40;
-        HUD_ROW("Picture", "%dx%d H.264", g_hs.w, g_hs.h);
-        HUD_ROW("Connection", "%s", conn);
-        HUD_ROW("Decoded / shown", "%.1f / %.1f fps", g_hs.dec_fps, g_hs.fps);
-        HUD_ROW("Bitrate", "%.1f Mbps", g_hs.mbps);
-        HUD_ROW("Latency, total", "%.1f ms", g_hs.pc + g_hs.con);
-        HUD_ROW("  on the Switch", "%.1f ms", g_hs.con);
-        HUD_ROW("  on this PC", "%.1f ms", g_hs.pc);
-        HUD_ROW("Decode", "%.2f ms (max %.1f)", g_hs.dec_ms, g_hs.dec_max);
-        HUD_ROW("  decoder", "%s", g_dec_mode);
-        HUD_ROW(g_vsync ? "Draw + vsync" : "Draw (vsync off)", "%.1f ms", g_hs.draw_ms);
-        { char ut[64]; up_hud_text(ut, sizeof(ut)); HUD_ROW("Upscaling", "%s", ut); }
-        HUD_ROW("Worst frame gap", "%.1f ms", g_hs.gap_max);
-        HUD_ROW("Frames skipped", "%ld (this second)", g_hs.skipped);
-        HUD_ROW("Packets lost", "%ld", g_hs.lost);
-        HUD_ROW("Keyframes", "%ld", g_hs.keyframes);
-        HUD_ROW("Transfer queue max", "%d", g_hs.qmax);
-        HUD_ROW("Audio", "%.0f KB/s, %.0f ms queued", g_hs.a_kbs, g_hs.a_q);
-        HUD_ROW("Audio underruns", "%ld (resyncs %ld)", g_hs.underruns, g_hs.resyncs);
-        HUD_ROW("Recording", "%s", rec[0] ? rec : "off");
+        HUD_ROW("画面", "%dx%d H.264", g_hs.w, g_hs.h);
+        HUD_ROW("连接方式", "%s", conn);
+        HUD_ROW("解码 / 显示", "%.1f / %.1f fps", g_hs.dec_fps, g_hs.fps);
+        HUD_ROW("码率", "%.1f Mbps", g_hs.mbps);
+        HUD_ROW("总延迟", "%.1f ms", g_hs.pc + g_hs.con);
+        HUD_ROW("  主机端", "%.1f ms", g_hs.con);
+        HUD_ROW("  电脑端", "%.1f ms", g_hs.pc);
+        HUD_ROW("解码耗时", "%.2f ms (峰值 %.1f)", g_hs.dec_ms, g_hs.dec_max);
+        HUD_ROW("  解码器", "%s", g_dec_mode);
+        HUD_ROW(g_vsync ? "渲染 + 垂直同步" : "渲染 (关闭垂直同步)", "%.1f ms", g_hs.draw_ms);
+        { char ut[96]; up_hud_text(ut, sizeof(ut)); HUD_ROW("画面超分", "%s", ut); }
+        HUD_ROW("最大帧间隔", "%.1f ms", g_hs.gap_max);
+        HUD_ROW("跳帧数", "%ld (每秒)", g_hs.skipped);
+        HUD_ROW("丢包数", "%ld", g_hs.lost);
+        HUD_ROW("关键帧", "%ld", g_hs.keyframes);
+        HUD_ROW("传输队列峰值", "%d", g_hs.qmax);
+        HUD_ROW("音频", "%.0f KB/s, 队列 %.0f ms", g_hs.a_kbs, g_hs.a_q);
+        HUD_ROW("音频欠载", "%ld (重同步 %ld)", g_hs.underruns, g_hs.resyncs);
+        HUD_ROW("录制状态", "%s", rec[0] ? rec : "未录制");
         #undef HUD_ROW
         const int gx = lx + lw + 8, gw = 400, gh = 74;
         int gy = 10;
         const float ft[] = { 16.7f, 33.3f };
-        hud_graph(ren, gx, gy, gw, gh, "FRAME TIME", "ms", &h_gap, hud_good, NULL, hud_good, 20.0f, ft, 2, 0, NULL, hud_ink, NULL, hud_ink); gy += gh + 6;
+        hud_graph(ren, gx, gy, gw, gh, "帧间隔", "ms", &h_gap, hud_good, NULL, hud_good, 20.0f, ft, 2, 0, NULL, hud_ink, NULL, hud_ink); gy += gh + 6;
         const float lt[] = { 50.0f, 100.0f };
-        hud_graph(ren, gx, gy, gw, gh, "LATENCY", "ms", &h_con, hud_blue, &h_pc, hud_warn, 40.0f, lt, 2, 0, "Switch", hud_blue, "PC", hud_warn); gy += gh + 6;
-        hud_graph(ren, gx, gy, gw, gh, "FRAME SIZE", "KB", &h_kb, hud_blue, NULL, hud_blue, 20.0f, NULL, 0, 1, "keyframe", hud_bad, NULL, hud_ink); gy += gh + 6;
+        hud_graph(ren, gx, gy, gw, gh, "延迟", "ms", &h_con, hud_blue, &h_pc, hud_warn, 40.0f, lt, 2, 0, "主机", hud_blue, "电脑", hud_warn); gy += gh + 6;
+        hud_graph(ren, gx, gy, gw, gh, "帧大小", "KB", &h_kb, hud_blue, NULL, hud_blue, 20.0f, NULL, 0, 1, "关键帧", hud_bad, NULL, hud_ink); gy += gh + 6;
         const float dt[] = { 8.0f, 16.7f };
-        hud_graph(ren, gx, gy, gw, gh, "DECODE TIME", "ms", &h_dec, hud_warn, NULL, hud_warn, 4.0f, dt, 2, 0, NULL, hud_ink, NULL, hud_ink); gy += gh + 6;
-        hud_sgraph(ren, gx, gy, gw, gh, "FPS", "fps", &h_fps_s, hud_good, 30.0f); gy += gh + 6;
-        hud_sgraph(ren, gx, gy, gw, gh, "BITRATE", "Mbps", &h_mbps_s, hud_blue, 5.0f);
+        hud_graph(ren, gx, gy, gw, gh, "解码耗时", "ms", &h_dec, hud_warn, NULL, hud_warn, 4.0f, dt, 2, 0, NULL, hud_ink, NULL, hud_ink); gy += gh + 6;
+        hud_sgraph(ren, gx, gy, gw, gh, "帧率", "fps", &h_fps_s, hud_good, 30.0f); gy += gh + 6;
+        hud_sgraph(ren, gx, gy, gw, gh, "码率", "Mbps", &h_mbps_s, hud_blue, 5.0f);
     }
 
     SDL_RenderSetScale(ren, sx, sy);

@@ -1,33 +1,56 @@
 /*
- * Switch Frame Tap overlay (Tesla): turn the stream on and off, see what it
- * is doing, and switch the game between handheld and docked mode through
- * ReverseNX-RT (which needs SaltyNX).
+ * Switch Frame Tap overlay (libultrahand / Tesla): turn the stream on and off,
+ * see what it is doing, and switch the game between handheld and docked mode
+ * through ReverseNX-RT (which needs SaltyNX).
  *
- *  - The stream: the applet-mitm sysmodule's "sftap" service
- *    (tier4/applet-mitm/source/applet_mitm_control.hpp).
- *  - The display mode: SaltyNX's shared memory, exactly as ReverseNX-RT's own
- *    overlay does it (github.com/masagrator/ReverseNX-RT, MIT): ask the
- *    "SaltySD" port for the handle (command 7), map 0x1000 bytes, find the
- *    block whose magic is "NXRT", and write its def/isDocked flags. SaltyNX
- *    applies them to the running game.
- *  - v0.7.2: sound in games that block recording, through dvr-patches
- *    (github.com/exelix11/dvr-patches, BSD-3): patches to `am` that let the
- *    console's recorder run for every game, so grc:d has their sound.
- *    v0.7.4: bundled, off; the toggle is common/sound_patch.hpp (shared with
- *    the manager). am reads its patches at boot: a change needs a restart.
- *  - v0.7.14: the beta features (HOME menu, overlays in the stream) - config.ini
- *    keys the sysmodule reads at boot, as the manager's rows; the status says
- *    what this boot runs (reserved3 bits 4 and 5), so a change shows
- *    "restart to apply" until it is.
+ * Simplified Chinese localization + external sdmc:/config/switch-frame-tap/lang/zh-Hans.json
+ * support built against libultrahand (2026-12-03).
  */
+#include <exception_wrap.hpp>
 #define TESLA_INIT_IMPL
 #include <tesla.hpp>
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <unordered_map>
 #include "../../common/sound_patch.hpp"
 #include "../../common/config_ini.hpp"
+#include "../../common/sft_i18n_fmt.hpp"
 
 namespace {
+
+    /* ---- localization (zh-Hans.json with built-in Simplified Chinese defaults) ---- */
+
+    std::unordered_map<std::string, std::string> g_lang;
+    bool g_lang_loaded = false;
+
+    void LoadLang() {
+        if (g_lang_loaded) { return; }
+        g_lang_loaded = true;
+        std::unique_ptr<ult::json_t, ult::JsonDeleter> root(
+            ult::readJsonFromFile("sdmc:/config/switch-frame-tap/lang/zh-Hans.json"));
+        if (!root) { return; }
+        cJSON *obj = reinterpret_cast<cJSON *>(root.get());
+        if (!cJSON_IsObject(obj)) { return; }
+        for (cJSON *it = obj->child; it != nullptr; it = it->next) {
+            if (it->string != nullptr && cJSON_IsString(it) && it->valuestring != nullptr && it->valuestring[0] != '\0') {
+                g_lang[it->string] = it->valuestring;
+            }
+        }
+    }
+
+    const char *Tr(const char *key, const char *zh_default) {
+        if (!g_lang_loaded) { LoadLang(); }
+        if (auto it = g_lang.find(key); it != g_lang.end() && !it->second.empty()) {
+            return it->second.c_str();
+        }
+        return zh_default;
+    }
+
+    std::string TrFmt(const char *key, const char *zh_default,
+                      std::initializer_list<std::pair<const char *, std::string>> args) {
+        return sfti18n::Fmt(Tr(key, zh_default), args);
+    }
 
     /* ---- sftap ---------------------------------------------------------- */
 
@@ -182,11 +205,11 @@ namespace {
 
     volatile RnxShared *CurrentRnx() {
         u64 pid = 0;
-        if (R_FAILED(pmdmntGetApplicationProcessId(&pid))) { g_rnx_note = "No game running"; return nullptr; }
-        if (!MapSaltyShared()) { g_rnx_note = "SaltyNX not found"; return nullptr; }
+        if (R_FAILED(pmdmntGetApplicationProcessId(&pid))) { g_rnx_note = Tr("No game running", "当前没有运行中的游戏"); return nullptr; }
+        if (!MapSaltyShared()) { g_rnx_note = Tr("SaltyNX not found", "未检测到 SaltyNX"); return nullptr; }
         volatile RnxShared *r = FindRnx(pid);
-        if (r == nullptr) { g_rnx_note = "ReverseNX-RT not loaded in this game"; return nullptr; }
-        if (!r->pluginActive) { g_rnx_note = "This game does not use ReverseNX-RT"; return nullptr; }
+        if (r == nullptr) { g_rnx_note = Tr("ReverseNX-RT not loaded in this game", "当前游戏未加载 ReverseNX-RT"); return nullptr; }
+        if (!r->pluginActive) { g_rnx_note = Tr("This game does not use ReverseNX-RT", "此游戏未使用 ReverseNX-RT"); return nullptr; }
         g_rnx_note.clear();
         return r;
     }
@@ -208,58 +231,65 @@ namespace {
 
     /* ---- dvr-patches: sound in games that block recording --------------- */
 
-    /* the shared logic (common/sound_patch.hpp); libtesla keeps no sdmc:
-     * mounted, so each call gets it for its duration */
+    /* under libultrahand sdmc: is kept mounted from __appInit until __appExit */
     using PatchState = sftsound::State;
 
     PatchState GetPatchState() {
-        PatchState st = PatchState::Missing;
-        tsl::hlp::doWithSDCardHandle([&] { st = sftsound::Get(); });
-        return st;
+        return sftsound::Get();
     }
 
     bool SetPatch(bool on) {
-        bool ok = false;
-        tsl::hlp::doWithSDCardHandle([&] { ok = sftsound::Set(on); });
-        return ok;
+        return sftsound::Set(on);
     }
 
     /* ---- the GUI -------------------------------------------------------- */
 
     std::string StatusText(bool have, const StreamStatus &st) {
-        char b[96];
-        if (!have) { return "Sysmodule not running"; }
+        if (!have) { return Tr("Sysmodule not running", "系统模块未运行"); }
         switch (st.state) {
-            case LiveState_Starting:   return "Starting (waits for a game)";
-            case LiveState_Off:        return "Off";
-            case LiveState_WaitViewer: return (st.reserved3 & 1) ? "Waiting for a camera app" : (st.reserved3 & 2) ? "Waiting for the viewer (USB/network)" : "Waiting for the PC viewer";   /* v0.4 webcam, v0.7 network */
-            case LiveState_WaitGame:   return "Waiting for a game";
-            case LiveState_Streaming:
-                std::snprintf(b, sizeof(b), "Streaming %ux%u, %u.%u fps", st.width, st.height, st.fps_x10 / 10, st.fps_x10 % 10);
-                return b;
-            case LiveState_Wedged:     return "Encoder stalled - reboot to stream again";
-            case LiveState_NotArmed:   return "Live mode not armed (arm file)";
-            case 7:                    return "Firmware not tested - see the manager app";
-            case 8:                    return "Not streaming this app (excluded)";
-            default:                   return "Unknown";
+            case LiveState_Starting:   return Tr("Starting (waits for a game)", "正在启动（等待游戏运行）");
+            case LiveState_Off:        return Tr("Off", "已关闭");
+            case LiveState_WaitViewer:
+                return (st.reserved3 & 1) ? Tr("Waiting for a camera app", "等待摄像头软件")
+                     : (st.reserved3 & 2) ? Tr("Waiting for the viewer (USB/network)", "等待接收端连接（USB / 网络）")
+                                          : Tr("Waiting for the PC viewer", "等待电脑接收端连接");
+            case LiveState_WaitGame:   return Tr("Waiting for a game", "等待游戏启动");
+            case LiveState_Streaming: {
+                char wh[32], fps[24];
+                std::snprintf(wh, sizeof(wh), "%ux%u", st.width, st.height);
+                std::snprintf(fps, sizeof(fps), "%u.%u", st.fps_x10 / 10, st.fps_x10 % 10);
+                return TrFmt("Streaming {res}, {fps} fps", "正在串流 {res}，{fps} fps",
+                             { { "{res}", wh }, { "{fps}", fps } });
+            }
+            case LiveState_Wedged:     return Tr("Encoder stalled - reboot to stream again", "编码器卡死 - 请重启主机后再试");
+            case LiveState_NotArmed:   return Tr("Live mode not armed (arm file)", "实时模式未启用（arm 文件）");
+            case 7:                    return Tr("Firmware not tested - see the manager app", "固件未经测试 - 请查看管理端");
+            case 8:                    return Tr("Not streaming this app (excluded)", "当前应用已排除（不串流）");
+            default:                   return Tr("Unknown", "未知状态");
         }
     }
 
     class MainGui : public tsl::Gui {
         public:
             tsl::elm::Element *createUI() override {
-                auto *frame = new tsl::elm::OverlayFrame("Switch Frame Tap", "v0.7.23");
+                LoadLang();
+                auto *frame = new tsl::elm::OverlayFrame(
+                    Tr("OverlayTitle", "Switch Frame Tap"),
+                    Tr("OverlaySubtitle", "v0.7.23 中文版"));
                 auto *list = new tsl::elm::List();
+                const char *onText = Tr("On", "开");
+                const char *offText = Tr("OffShort", "关");
 
-                list->addItem(new tsl::elm::CategoryHeader("Stream to PC"));
+                list->addItem(new tsl::elm::CategoryHeader(Tr("Stream to PC", "串流到电脑")));
                 m_have = SftapStatus(&m_st);
-                m_toggle = new tsl::elm::ToggleListItem("Stream", m_have && m_st.enabled != 0);
+                m_toggle = new tsl::elm::ToggleListItem(
+                    Tr("Stream", "开启串流"), m_have && m_st.enabled != 0, onText, offText);
                 m_toggle->setStateChangedListener([this](bool on) {
                     SftapSetEnabled(on);
                     m_tick = 0;
                 });
                 list->addItem(m_toggle);
-                m_app = new tsl::elm::ListItem("Stream this app");
+                m_app = new tsl::elm::ListItem(Tr("Stream this app", "串流当前应用"));
                 m_app->setClickListener([this](u64 keys) {
                     if ((keys & HidNpadButton_A) && m_have && m_st.version >= 3 && m_st.app_tid != 0) {
                         SftapSetAppExcluded(m_st.app_tid, m_st.app_excluded == 0);
@@ -270,14 +300,12 @@ namespace {
                 });
                 list->addItem(m_app);
                 {
-                    /* libtesla keeps sdmc unmounted: mount it around each access
-                     * (v0.7.13-test2: the setting was applied but never saved) */
                     std::string v;
-                    bool on = false;
-                    tsl::hlp::doWithSDCardHandle([&] { on = sftini::Get("screen_off", &v) && v == "1"; });
-                    auto *scr = new tsl::elm::ToggleListItem("Screen off while streaming", on);
+                    const bool on = sftini::Get("screen_off", &v) && v == "1";
+                    auto *scr = new tsl::elm::ToggleListItem(
+                        Tr("Screen off while streaming", "串流时熄屏"), on, onText, offText);
                     scr->setStateChangedListener([](bool on) {
-                        tsl::hlp::doWithSDCardHandle([&] { sftini::Set("screen_off", on ? "1" : "0"); });
+                        sftini::Set("screen_off", on ? "1" : "0");
                         SftapSetScreenOff(on);
                     });
                     list->addItem(scr);
@@ -287,9 +315,11 @@ namespace {
                     r->drawString(m_game.c_str(), false, x + 15, y + 46, 16, r->a(tsl::style::color::ColorDescription));
                 }), 60);
 
-                list->addItem(new tsl::elm::CategoryHeader("Game sound"));
+                list->addItem(new tsl::elm::CategoryHeader(Tr("Game sound", "游戏声音")));
                 m_patch_state = GetPatchState();
-                m_patch = new tsl::elm::ToggleListItem("Enable sound in no-record games", m_patch_state == PatchState::On);
+                m_patch = new tsl::elm::ToggleListItem(
+                    Tr("Enable sound in no-record games", "启用禁录游戏声音"),
+                    m_patch_state == PatchState::On, onText, offText);
                 m_patch->setStateChangedListener([this](bool on) {
                     if (m_patch_state == PatchState::Missing) { m_patch->setState(false); return; }
                     if (SetPatch(on)) { m_patch_changed = !m_patch_changed; }
@@ -298,40 +328,49 @@ namespace {
                 });
                 list->addItem(m_patch);
                 list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer *r, s32 x, s32 y, s32 w, s32 h) {
-                    const char *l1 = m_patch_state == PatchState::Missing ? "Not installed - see the README"
-                                   : m_patch_changed ? "Restart the console to apply"
-                                   : "For games like Smash. Turn off if a game crashes.";
+                    const char *l1 = m_patch_state == PatchState::Missing
+                                   ? Tr("Not installed - see the README", "未安装补丁 - 请检查随附文件")
+                                   : m_patch_changed
+                                   ? Tr("Restart the console to apply", "请重启 Switch 以生效")
+                                   : Tr("For games like Smash. Turn off if a game crashes.", "用于大乱斗等禁录游戏；若崩溃请关闭");
                     r->drawString(l1, false, x + 15, y + 22, 16, r->a(m_patch_changed ? tsl::style::color::ColorHighlight : tsl::style::color::ColorDescription));
                 }), 36);
 
-                list->addItem(new tsl::elm::CategoryHeader("Beta (from the next restart)"));
+                list->addItem(new tsl::elm::CategoryHeader(Tr("Beta (from the next restart)", "实验功能（重启后生效）")));
                 {
                     std::string v;
-                    tsl::hlp::doWithSDCardHandle([&] {
-                        m_cfg_home = sftini::Get("home_menu", &v) && v == "1";
-                        m_cfg_ovl = sftini::Get("overlays", &v) && v == "1";
-                    });
-                    auto *home = new tsl::elm::ToggleListItem("Stream the HOME menu", m_cfg_home);
+                    m_cfg_home = sftini::Get("home_menu", &v) && v == "1";
+                    m_cfg_ovl = sftini::Get("overlays", &v) && v == "1";
+                    auto *home = new tsl::elm::ToggleListItem(
+                        Tr("Stream the HOME menu", "串流主菜单（HOME）"), m_cfg_home, onText, offText);
                     home->setStateChangedListener([this](bool on) {
-                        tsl::hlp::doWithSDCardHandle([&] { sftini::Set("home_menu", on ? "1" : "0"); });
+                        sftini::Set("home_menu", on ? "1" : "0");
                         m_cfg_home = on;
                     });
                     list->addItem(home);
-                    auto *ovl = new tsl::elm::ToggleListItem("Stream the overlays", m_cfg_ovl);
+                    auto *ovl = new tsl::elm::ToggleListItem(
+                        Tr("Stream the overlays", "串流系统悬浮层"), m_cfg_ovl, onText, offText);
                     ovl->setStateChangedListener([this](bool on) {
-                        tsl::hlp::doWithSDCardHandle([&] { sftini::Set("overlays", on ? "1" : "0"); });
+                        sftini::Set("overlays", on ? "1" : "0");
                         m_cfg_ovl = on;
                     });
                     list->addItem(ovl);
                 }
                 list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer *r, s32 x, s32 y, s32 w, s32 h) {
                     const bool pending = m_have && (((m_st.reserved3 & 16) != 0) != m_cfg_home || ((m_st.reserved3 & 32) != 0) != m_cfg_ovl);
-                    const char *l1 = pending ? "Restart the console to apply" : "Overlays: volume bar, quick settings, power menu, this menu";
+                    const char *l1 = pending
+                                   ? Tr("Restart the console to apply", "请重启 Switch 以生效")
+                                   : Tr("Overlays: volume bar, quick settings, power menu, this menu", "悬浮层含音量、快捷设置、电源及本插件");
                     r->drawString(l1, false, x + 15, y + 22, 16, r->a(pending ? tsl::style::color::ColorHighlight : tsl::style::color::ColorDescription));
                 }), 36);
 
-                list->addItem(new tsl::elm::CategoryHeader("Display mode (ReverseNX-RT)"));
-                static const char *const names[] = { "", "Game default", "Handheld (720p)", "Docked (1080p)" };
+                list->addItem(new tsl::elm::CategoryHeader(Tr("Display mode (ReverseNX-RT)", "显示模式（ReverseNX-RT）")));
+                const char *names[4] = {
+                    "",
+                    Tr("Game default", "游戏默认"),
+                    Tr("Handheld (720p)", "掌机模式（720p）"),
+                    Tr("Docked (1080p)", "底座模式（1080p）")
+                };
                 for (int i = 1; i <= 3; ++i) {
                     auto *item = new tsl::elm::ListItem(names[i]);
                     const Mode m = static_cast<Mode>(i);
@@ -343,26 +382,25 @@ namespace {
                     list->addItem(item);
                 }
                 list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer *r, s32 x, s32 y, s32 w, s32 h) {
-                    const char *note = !g_rnx_note.empty() ? g_rnx_note.c_str() : "1080p60 wants CPU 1785 MHz";
+                    const char *note = !g_rnx_note.empty() ? g_rnx_note.c_str() : Tr("1080p60 wants CPU 1785 MHz", "1080p60 建议 CPU 1785 MHz");
                     r->drawString(note, false, x + 15, y + 22, 16, r->a(tsl::style::color::ColorDescription));
                 }), 36);
 
-                /* v0.7.18: homebrew from the Homebrew Menu told the console is docked
-                 * (homebrew_docked) - from the next app started, no restart */
-                list->addItem(new tsl::elm::CategoryHeader("Homebrew (beta)"));
+                list->addItem(new tsl::elm::CategoryHeader(Tr("Homebrew (beta)", "自制程序（实验功能）")));
                 {
                     std::string v;
-                    bool on = false;
-                    tsl::hlp::doWithSDCardHandle([&] { on = sftini::Get("homebrew_docked", &v) && v == "1"; });
-                    auto *hb = new tsl::elm::ToggleListItem("Docked mode (1080p)", on);
+                    const bool on = sftini::Get("homebrew_docked", &v) && v == "1";
+                    auto *hb = new tsl::elm::ToggleListItem(
+                        Tr("Docked mode (1080p)", "底座模式（1080p）"), on, onText, offText);
                     hb->setStateChangedListener([](bool on) {
-                        tsl::hlp::doWithSDCardHandle([&] { sftini::Set("homebrew_docked", on ? "1" : "0"); });
+                        sftini::Set("homebrew_docked", on ? "1" : "0");
                         SftapReload();
                     });
                     list->addItem(hb);
                 }
                 list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer *r, s32 x, s32 y, s32 w, s32 h) {
-                    r->drawString("Next app: R over a game, or a forwarder", false, x + 15, y + 22, 16, r->a(tsl::style::color::ColorDescription));
+                    r->drawString(Tr("Next app: R over a game, or a forwarder", "下个应用生效：按住 R 启动游戏或直装图标"),
+                                  false, x + 15, y + 22, 16, r->a(tsl::style::color::ColorDescription));
                 }), 36);
 
                 frame->setContent(list);
@@ -379,15 +417,15 @@ namespace {
                 m_have = SftapStatus(&m_st);
                 m_status = StatusText(m_have, m_st);
                 if (m_have && m_st.state == LiveState_Streaming && m_st.game_fps_x10 != 0) {
-                    char b[64];
-                    std::snprintf(b, sizeof(b), "game %u.%u fps", m_st.game_fps_x10 / 10, m_st.game_fps_x10 % 10);
-                    m_game = b;
+                    char fps[24];
+                    std::snprintf(fps, sizeof(fps), "%u.%u", m_st.game_fps_x10 / 10, m_st.game_fps_x10 % 10);
+                    m_game = TrFmt("game {fps} fps", "游戏 {fps} fps", { { "{fps}", fps } });
                 } else {
                     m_game.clear();
                 }
                 if (m_app != nullptr) {
-                    if (!m_have || m_st.version < 3 || m_st.app_tid == 0) { m_app->setValue("No app", true); }
-                    else { m_app->setValue(m_st.app_excluded ? "Off" : "On", m_st.app_excluded != 0); }
+                    if (!m_have || m_st.version < 3 || m_st.app_tid == 0) { m_app->setValue(Tr("No app", "无应用"), true); }
+                    else { m_app->setValue(m_st.app_excluded ? Tr("OffShort", "关") : Tr("On", "开"), m_st.app_excluded != 0); }
                 }
                 if (m_toggle != nullptr && m_have && m_toggle->getState() != (m_st.enabled != 0)) {
                     m_toggle->setState(m_st.enabled != 0);
@@ -396,7 +434,7 @@ namespace {
                 for (int i = 1; i <= 3; ++i) {
                     if (m_modes[i] == nullptr) { continue; }
                     if (cur == Mode::Unavailable) { m_modes[i]->setValue("-", true); }
-                    else { m_modes[i]->setValue(static_cast<int>(cur) == i ? "Active" : "", false); }
+                    else { m_modes[i]->setValue(static_cast<int>(cur) == i ? Tr("Active", "当前") : "", false); }
                 }
             }
 
@@ -415,8 +453,9 @@ namespace {
 
     class FrameTapOverlay : public tsl::Overlay {
         public:
-            /* libtesla has already initialized fs, hid, pl, pmdmnt, hid:sys and set:sys */
-            void initServices() override {}
+            void initServices() override {
+                LoadLang();
+            }
             void exitServices() override {
                 if (g_sftap_open) { serviceClose(&g_sftap); g_sftap_open = false; }
                 if (g_shmem_ok) { shmemClose(&g_shmem); g_shmem_ok = false; }

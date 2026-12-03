@@ -1,3 +1,33 @@
+# Switch Frame Tap 简体中文汉化版 (v0.7.23)
+
+> 本仓库基于原版开源项目 [TomasUribe/switch-frame-tap](https://github.com/TomasUribe/switch-frame-tap) (`v0.7.23`) 进行简体中文完整汉化，遵循 **GPL-2.0** 开源协议发布。  
+> **汉化版仓库地址：** <https://github.com/GuoDongG/switch-frame-tap-zh>
+
+## 汉化内容与特性
+
+### 1. Windows 查看器（`SwitchFrameTap.exe`）
+- 通过 **Win32 GDI**（优先 `Microsoft YaHei UI`，支持高 DPI 屏幕像素对齐与动态 `2048x2048` 字形缓存）原生渲染 UTF-8 简体中文，替代原版仅含 ASCII 字符的内置字库。
+- 全量汉化主界面、设置抽屉、手柄与键鼠映射界面、画面调节、性能监控浮层（HUD）、MP4 录制状态、更新提示及 Switch 实时状态说明，完整兼容原有 `viewer.ini` 与命令行参数。
+- 随附中文使用说明 `README-WINDOWS.txt`。
+
+### 2. Switch 端（`.ovl` 悬浮插件 + `.nro` 管理端 + `zh-Hans.json` 语言包）
+- **悬浮插件（`switch/.overlays/switch-frame-tap.ovl`）**：迁移至 [ppkantorski/libultrahand](https://github.com/ppkantorski/libultrahand)（带 `ULTR` 标识），无论主机或 Ultrahand 当前设定为何种系统语言均能渲染简体中文，且支持读取外置 `sdmc:/config/switch-frame-tap/lang/zh-Hans.json`。
+- **管理端应用（`switch/switch-frame-tap/switch-frame-tap.nro`）**：接入主机系统简体中文字库（`PlSharedFontType_ChineseSimplified`）与多字体回退、支持中文 UTF-8 自动换行，并支持通过 `jansson` 读取外置 `sdmc:/config/switch-frame-tap/lang/zh-Hans.json`。
+- **外置语言包（`config/switch-frame-tap/lang/zh-Hans.json`）**：覆盖 Switch 端全部 325 条静态与动态词条（使用 `{...}` 安全占位符）；即使删除该文件，程序仍默认显示内置简体中文。
+
+## 安装方法
+
+前往本仓库 **[Releases](https://github.com/GuoDongG/switch-frame-tap-zh/releases)** 下载对应压缩包：
+- **Switch 端**：下载 `*-zh-switch.zip`，将包内的 `atmosphere`、`switch`、`config` 目录解压合并覆盖到 Switch TF 卡根目录（不会覆盖个人 `config.ini`），重启主机生效。
+- **Windows 端**：下载 `*-zh-windows-viewer.zip` 解压后运行 `SwitchFrameTap.exe`（请保持同目录所有 `.dll` 完整，首次使用 USB 模式需先通过 [Zadig](https://zadig.akeo.ie/) 安装 `WinUSB` 驱动）。
+
+## 构建与协议说明
+- **Windows 查看器**：在 Windows 下运行 `powershell -File tools/raw-recv/build-windows-viewer.ps1 -Version "0.7.23"`（自动拉取 Zig `0.16.0`、SDL2、libusb 与 FFmpeg 8.1 LGPL 共享库）。
+- **Switch 悬浮插件与管理端**：在 `devkitA64` + `libnx` 环境下分别进入 `overlay/` 与 `manager/` 执行 `make -j8`（悬浮插件已附带 `overlay/lib/libultrahand`，含 GPL-2.0 / CC-BY-4.0 许可）。
+- **开源协议**：遵循原项目 **GPL-2.0**（详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)）。以下为原项目完整英文文档：
+
+---
+
 # Switch Frame Tap
 
 [![Latest release](https://img.shields.io/github/v/release/TomasUribe/switch-frame-tap)](https://github.com/TomasUribe/switch-frame-tap/releases/latest)

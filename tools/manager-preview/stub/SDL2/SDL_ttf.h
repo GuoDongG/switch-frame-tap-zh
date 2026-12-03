@@ -2,6 +2,8 @@
  * The PC preview's SDL2_ttf: the five calls the manager uses, on stb_truetype
  * (ref/libtesla/include). Sizes as SDL_ttf: ptsize pixels to the em; a wrapped
  * text is as wide as its widest line.
+ *
+ * Modified 2026-12-03: added TTF_GlyphIsProvided32 / TTF_SizeUTF8 / metrics stubs.
  */
 #pragma once
 #include <SDL2/SDL.h>
@@ -35,6 +37,10 @@ inline TTF_Font *TTF_OpenFontRW(SDL_RWops *src, int freesrc, int ptsize) {
 }
 
 inline void TTF_CloseFont(TTF_Font *f) { delete f; }
+inline int TTF_GlyphIsProvided32(TTF_Font *f, Uint32 ch) { return f != nullptr && stbtt_FindGlyphIndex(&f->info, static_cast<int>(ch)) != 0 ? 1 : 0; }
+inline int TTF_FontHeight(const TTF_Font *f) { return f ? static_cast<int>(std::ceil(f->ascent * f->scale) - std::floor(f->descent * f->scale)) : 0; }
+inline int TTF_FontAscent(const TTF_Font *f) { return f ? static_cast<int>(std::ceil(f->ascent * f->scale)) : 0; }
+inline int TTF_FontLineSkip(const TTF_Font *f) { return f ? static_cast<int>(std::lround((f->ascent - f->descent + f->linegap) * f->scale)) : 0; }
 
 namespace ttfpreview {
 
@@ -64,6 +70,19 @@ namespace ttfpreview {
 
     inline int LineH(TTF_Font *f) { return static_cast<int>(std::ceil(f->ascent * f->scale) - std::floor(f->descent * f->scale)); }
     inline int LineSkip(TTF_Font *f) { return static_cast<int>(std::lround((f->ascent - f->descent + f->linegap) * f->scale)); }
+
+}
+
+inline int TTF_SizeUTF8(TTF_Font *f, const char *text, int *w, int *h) {
+    if (f == nullptr || text == nullptr) { if (w) *w = 0; if (h) *h = 0; return -1; }
+    const std::vector<int> cp = ttfpreview::Decode(text);
+    const int cw = cp.empty() ? 0 : static_cast<int>(std::ceil(ttfpreview::Width(f, cp, 0, cp.size()))) + 1;
+    if (w) { *w = cw; }
+    if (h) { *h = ttfpreview::LineH(f); }
+    return 0;
+}
+
+namespace ttfpreview {
 
     /* draw one line's coverage into alpha (w x h), baseline at by */
     inline void Draw(TTF_Font *f, const std::vector<int> &cp, size_t a, size_t b, std::vector<unsigned char> &alpha, int w, int h, int by) {

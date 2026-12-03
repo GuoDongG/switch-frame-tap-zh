@@ -10,6 +10,8 @@
  * (saturation), and a light unsharp mask on the luma. Into a buffer of our
  * own - the decoder's frames are its references and stay untouched, and so
  * do recordings. At the defaults nothing runs at all.
+ *
+ * Modified 2026-12-03: Simplified Chinese picture control labels and notes.
  */
 #pragma once
 #include <math.h>
@@ -20,11 +22,11 @@ static const pic_t pic_default = { 0, 100, 100, 10, 0 };
 static pic_t g_pic = { 0, 100, 100, 10, 0 };
 
 static const struct { const char *name; int min, max, step; } pic_rows[PIC_N] = {
-    { "Brightness", -50, 50, 5 },
-    { "Contrast",    50, 150, 5 },
-    { "Saturation",   0, 200, 10 },
-    { "Gamma",        5, 20, 1 },      /* x10 */
-    { "Sharpness",    0, 100, 10 },
+    { "亮度",   -50, 50, 5 },
+    { "对比度",  50, 150, 5 },
+    { "饱和度",   0, 200, 10 },
+    { "伽马值",   5, 20, 1 },      /* x10 */
+    { "锐度",     0, 100, 10 },
 };
 
 static int *pic_field(int row)

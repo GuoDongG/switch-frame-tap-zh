@@ -1,5 +1,6 @@
 # Build the Switch Frame Tap Windows viewer (local soak helper).
 # Lives next to build-windows.sh under tools/raw-recv/.
+# Modified 2026-12-03: link -lgdi32 for Win32 GDI Simplified Chinese rendering.
 #
 # On first run (or when pieces are missing), downloads the ref\win toolchain:
 #   zig 0.16, SDL2-devel mingw, libusb, FFmpeg LGPL shared (BtbN)
@@ -356,7 +357,7 @@ if ($UseMin) {
 
 Push-Location $B
 try {
-    & $Zig @cc $Src $Rc $SdlLib $UsbLib @ffLibs "-lshell32" "-lws2_32" "-Wl,--subsystem,windows" "-o" $Exe
+    & $Zig @cc $Src $Rc $SdlLib $UsbLib @ffLibs "-lgdi32" "-lshell32" "-lws2_32" "-Wl,--subsystem,windows" "-o" $Exe
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally {
     Pop-Location

@@ -15,6 +15,9 @@
  * of pages, rounded cards, switches), the console's own shared fonts through
  * SDL2_ttf, libnx pad/touch for input. tools/manager-preview draws the same
  * screens on a PC.
+ *
+ * Modified 2026-12-03: Simplified Chinese localization, PlSharedFontType_ChineseSimplified
+ * support, CJK wrapping, and sdmc:/config/switch-frame-tap/lang/zh-Hans.json loading.
  */
 #include <switch.h>
 #include <SDL2/SDL.h>
@@ -32,6 +35,7 @@
 #include <functional>
 #include "../../common/sound_patch.hpp"
 #include "../../tier4/applet-mitm/source/shot_buttons.hpp"
+#include "i18n.hpp"
 #ifdef SFT_PREVIEW
 #include "preview_extras.hpp"   /* tools/manager-preview: the PC preview's stand-ins */
 #else
@@ -139,7 +143,7 @@ namespace {
         if (k.size() >= 14) {
             std::string l = k.substr(0, 4) + "-" + k.substr(4, 2) + "-" + k.substr(6, 2) + "  " + k.substr(8, 2) + ":" + k.substr(10, 2) + ":" + k.substr(12, 2);
             if (k.size() >= 16 && k.substr(14, 2) != "00") { l += " (" + k.substr(14, 2) + ")"; }
-            if (BaseName(path).find("-SwitchFrameTap") != std::string::npos) { l += "  Album"; }
+            if (BaseName(path).find("-SwitchFrameTap") != std::string::npos) { l += std::string("  ") + sftlang::Tr("Album", "相册"); }
             return l;
         }
         return BaseName(path);
@@ -197,15 +201,43 @@ namespace {
 
     /* ---- settings (config.ini) ------------------------------------------ */
 
-    const char *const QualityNames[]  = { "High", "Medium", "Low" };
+    const char *QualityName(int i) {
+        switch (i) {
+            case 0:  return sftlang::Tr("High", "高画质");
+            case 1:  return sftlang::Tr("Medium", "中画质");
+            default: return sftlang::Tr("Low", "低画质");
+        }
+    }
     const char *const ConnKeys[]      = { "usb", "webcam", "webcam-any", "network" };
-    const char *const ConnNames[]     = { "USB - PC viewer", "USB - webcam (OBS)", "USB - webcam (any app)", "Network" };
+    const char *ConnName(int i) {
+        switch (i) {
+            case 0:  return sftlang::Tr("USB - PC viewer", "USB — 电脑接收端");
+            case 1:  return sftlang::Tr("USB - webcam (OBS)", "USB — 摄像头（OBS）");
+            case 2:  return sftlang::Tr("USB - webcam (any app)", "USB — 摄像头（通用应用）");
+            default: return sftlang::Tr("Network", "网络串流");
+        }
+    }
     constexpr int ConnCount = 4, ConnNetwork = 3;
     const char *const QualityKeys[]   = { "high", "medium", "low" };
     const int KeyframeFrames[]        = { 30, 60, 120, 240 };
-    const char *const KeyframeNames[] = { "Every 0.5 s", "Every second", "Every 2 s", "Every 4 s" };
+    const char *KeyframeName(int i) {
+        switch (i) {
+            case 0:  return sftlang::Tr("Every 0.5 s", "每 0.5 秒");
+            case 1:  return sftlang::Tr("Every second", "每 1 秒");
+            case 2:  return sftlang::Tr("Every 2 s", "每 2 秒");
+            default: return sftlang::Tr("Every 4 s", "每 4 秒");
+        }
+    }
     const int DelaySeconds[]          = { 5, 10, 20, 30, 60 };
-    const char *const ComboNames[]    = { "L3 + R3 (click both sticks)", "L + R + D-pad Down", "ZL + ZR + D-pad Down", "Minus + D-pad Down", "Custom" };
+    const char *ComboName(int i) {
+        switch (i) {
+            case 0:  return sftlang::Tr("L3 + R3 (click both sticks)", "L3 + R3（同时按下双摇杆）");
+            case 1:  return sftlang::Tr("L + R + D-pad Down", "L + R + 十字键下");
+            case 2:  return sftlang::Tr("ZL + ZR + D-pad Down", "ZL + ZR + 十字键下");
+            case 3:  return sftlang::Tr("Minus + D-pad Down", "- 键 + 十字键下");
+            default: return sftlang::Tr("Custom", "自定义组合键");
+        }
+    }
     constexpr int ComboCustom = 4;   /* v0.7.11: screenshot_custom */
 
     struct Settings {
@@ -496,24 +528,28 @@ namespace {
         std::string CustomComboText() const {
             char b[96];
             sft::shotbuttons::Format(set.shot_mask, set.shot_capture, b, sizeof(b));
-            if (b[0] == 0) { return "Custom (not recorded yet)"; }
+            if (b[0] == 0) { return sftlang::Tr("Custom (not recorded yet)", "自定义（尚未录制）"); }
             std::string t = b;
             for (size_t i = 0; (i = t.find('+', i)) != std::string::npos; i += 3) { t.replace(i, 1, " + "); }
             return t;
         }
 
         void Saved() {
-            if (!SaveSettings(set)) { Toast("Could not write config.ini"); return; }
-            if (test_install) { Toast("Saved - but a test arm file is installed, so the sysmodule ignores config.ini"); return; }
-            if (have_status) { SftapReload(); Toast("Saved - the stream picks it up right away"); }
-            else { Toast("Saved - used from the next boot"); }
+            if (!SaveSettings(set)) { Toast(sftlang::Tr("Could not write config.ini", "无法写入 config.ini")); return; }
+            if (test_install) { Toast(sftlang::Tr("Saved - but a test arm file is installed, so the sysmodule ignores config.ini", "已保存，但存在测试用 arm 文件，系统模块将忽略 config.ini")); return; }
+            if (have_status) { SftapReload(); Toast(sftlang::Tr("Saved - the stream picks it up right away", "已保存，串流参数已立即生效")); }
+            else { Toast(sftlang::Tr("Saved - used from the next boot", "已保存，将在下次开机后生效")); }
         }
 
         /* the settings the sysmodule reads at boot only */
-        void SavedForBoot(const char *what) {
-            if (!SaveSettings(set)) { Toast("Could not write config.ini"); return; }
-            Toast(test_install ? std::string("Saved - but a test arm file is installed, so the sysmodule ignores config.ini")
-                               : std::string("Saved - restart the console to ") + what);
+        void SavedForBoot(const char *what_key, const char *what_zh) {
+            if (!SaveSettings(set)) { Toast(sftlang::Tr("Could not write config.ini", "无法写入 config.ini")); return; }
+            if (test_install) {
+                Toast(sftlang::Tr("Saved - but a test arm file is installed, so the sysmodule ignores config.ini", "已保存，但存在测试用 arm 文件，系统模块将忽略 config.ini"));
+            } else {
+                Toast(sftlang::TrFmt("Saved - restart the console to {action}", "已保存，请重启主机以{action}",
+                                     { { "{action}", sftlang::Tr(what_key, what_zh) } }));
+            }
         }
 
         /* v0.4: the mode this boot is in (the sysmodule's word), else config.ini */
@@ -526,7 +562,7 @@ namespace {
         bool NetworkViewer() { return have_status && (st.reserved3 & 4) != 0; }
         std::string IpString() {
             u32 ip = 0;
-            if (R_FAILED(nifmGetCurrentIpAddress(&ip)) || ip == 0) { return "offline"; }
+            if (R_FAILED(nifmGetCurrentIpAddress(&ip)) || ip == 0) { return sftlang::Tr("offline", "未联网"); }
             char b[20];
             std::snprintf(b, sizeof(b), "%u.%u.%u.%u", ip & 0xFF, (ip >> 8) & 0xFF, (ip >> 16) & 0xFF, ip >> 24);
             return b;
@@ -534,54 +570,58 @@ namespace {
 
         /* the status card: what the sysmodule is doing, and what to do next */
         std::string StateTitle() {
-            if (!installed) { return "Not installed"; }
+            if (!installed) { return sftlang::Tr("Not installed", "未安装"); }
             if (!running) {
-                if (!boot) { return "Off at boot"; }
-                return LowMemoryBoot() ? "Not started" : "Starting soon";
+                if (!boot) { return sftlang::Tr("Off at boot", "开机未启用"); }
+                return LowMemoryBoot() ? sftlang::Tr("Not started", "未能启动") : sftlang::Tr("Starting soon", "即将启动");
             }
-            if (!have_status) { return "Running"; }
+            if (!have_status) { return sftlang::Tr("Running", "运行中"); }
             switch (st.state) {
-                case 0: return "Starting";
-                case 1: return "Off";
-                case 2: return RunningWebcam() ? "Waiting for a camera app" : "Waiting for the viewer";
-                case 3: return "Waiting for a game";
-                case 4: return "Streaming";
-                case 5: return "Encoder stalled";
-                case 6: return "Test install";
-                case 7: return "Firmware not tested";
-                case 8: return "Not streaming this app";
-                default: return "Unknown";
+                case 0: return sftlang::Tr("Starting", "正在启动");
+                case 1: return sftlang::Tr("Off", "已关闭");
+                case 2: return RunningWebcam() ? sftlang::Tr("Waiting for a camera app", "等待摄像头软件") : sftlang::Tr("Waiting for the viewer", "等待接收端连接");
+                case 3: return sftlang::Tr("Waiting for a game", "等待游戏启动");
+                case 4: return sftlang::Tr("Streaming", "正在串流");
+                case 5: return sftlang::Tr("Encoder stalled", "编码器卡死");
+                case 6: return sftlang::Tr("Test install", "测试安装模式");
+                case 7: return sftlang::Tr("Firmware not tested", "固件未测试");
+                case 8: return sftlang::Tr("Not streaming this app", "当前应用已排除");
+                default: return sftlang::Tr("Unknown", "未知状态");
             }
         }
 
         std::string StateDetail() {
-            if (!installed) { return "Copy the Switch Frame Tap zip to the SD card and restart the console."; }
+            if (!installed) { return sftlang::Tr("Copy the Switch Frame Tap zip to the SD card and restart the console.", "请将 Switch 端压缩包解压到 SD 卡根目录并重启主机。"); }
             if (!running) {
-                if (!boot) { return "Turn on \"Start with the console\" below, then restart."; }
-                return LowMemoryBoot() ? "Other sysmodules use the memory it needs - see Setup."
-                                       : "It starts about 30 seconds after boot, once the HOME menu is up.";
+                if (!boot) { return sftlang::Tr("Turn on \"Start with the console\" below, then restart.", "请开启下方「开机自启」，然后重启主机。"); }
+                return LowMemoryBoot() ? sftlang::Tr("Other sysmodules use the memory it needs - see Setup.", "其他系统模块占用了所需内存，请查看「安装检查」。")
+                                       : sftlang::Tr("It starts about 30 seconds after boot, once the HOME menu is up.", "系统模块会在开机进入主菜单约 30 秒后启动。");
             }
-            if (!have_status) { return "An older version answered - update the sysmodule."; }
-            char b[160];
+            if (!have_status) { return sftlang::Tr("An older version answered - update the sysmodule.", "检测到旧版本系统模块响应，请更新文件。"); }
             switch (st.state) {
-                case 0: return "It waits for a game.";
-                case 1: return "Turn on \"Stream to PC\" below to stream again.";
+                case 0: return sftlang::Tr("It waits for a game.", "正在等待游戏启动。");
+                case 1: return sftlang::Tr("Turn on \"Stream to PC\" below to stream again.", "开启下方「串流到电脑」即可恢复串流。");
                 case 2:
-                    if (RunningWebcam()) { return "Open a camera app on the PC (OBS, Camera, a browser) and pick Switch Frame Tap."; }
+                    if (RunningWebcam()) { return sftlang::Tr("Open a camera app on the PC (OBS, Camera, a browser) and pick Switch Frame Tap.", "请在电脑端打开摄像头软件（OBS / 系统相机 / 浏览器）并选择 Switch Frame Tap。"); }
                     if (RunningNetwork()) {
-                        std::snprintf(b, sizeof(b), "Open the viewer on the PC, set it to Network and connect to %s.", IpString().c_str());
-                        return b;
+                        return sftlang::TrFmt("Open the viewer on the PC, set it to Network and connect to {ip}.",
+                                              "请在电脑端打开接收端并切换到网络模式，连接到 {ip}。",
+                                              { { "{ip}", IpString() } });
                     }
-                    return "Open the viewer on the PC and connect the USB-C cable.";
-                case 3: return "Start a game to stream it.";
-                case 4:
-                    std::snprintf(b, sizeof(b), "%u x %u%s", st.width, st.height,
-                                  NetworkViewer() ? " over the network" : RunningWebcam() ? " to the camera app" : " over USB");
-                    return b;
-                case 5: return "Restart the console to stream again.";
-                case 6: return "Live mode is not on in the test arm file.";
-                case 7: return "Streaming is off on this firmware - update Switch Frame Tap, or see Setup, Allow untested firmware.";
-                case 8: return "It is on the never-streamed list (Stream, Apps never streamed).";
+                    return sftlang::Tr("Open the viewer on the PC and connect the USB-C cable.", "请打开电脑接收端并通过 USB-C 数据线连接主机。");
+                case 3: return sftlang::Tr("Start a game to stream it.", "启动任意游戏即可开始串流。");
+                case 4: {
+                    char res[32];
+                    std::snprintf(res, sizeof(res), "%u x %u", st.width, st.height);
+                    const char *via = NetworkViewer() ? sftlang::Tr(" over the network", "（网络模式）")
+                                    : RunningWebcam() ? sftlang::Tr(" to the camera app", "（摄像头模式）")
+                                    : sftlang::Tr(" over USB", "（USB 模式）");
+                    return sftlang::TrFmt("{res}{via}", "{res} {via}", { { "{res}", res }, { "{via}", via } });
+                }
+                case 5: return sftlang::Tr("Restart the console to stream again.", "请重启 Switch 以恢复串流。");
+                case 6: return sftlang::Tr("Live mode is not on in the test arm file.", "测试 arm 文件中未开启实时模式。");
+                case 7: return sftlang::Tr("Streaming is off on this firmware - update Switch Frame Tap, or see Setup, Allow untested firmware.", "当前系统版本未经测试，请更新本软件或在「安装检查」中开启允许未测试固件。");
+                case 8: return sftlang::Tr("It is on the never-streamed list (Stream, Apps never streamed).", "当前应用位于忽略列表中（可在「串流 -> 忽略串流的应用」中管理）。");
                 default: return "";
             }
         }
@@ -595,10 +635,10 @@ namespace {
 
         std::string ConnShort() {
             switch (RunningConn()) {
-                case 1: return "Webcam (OBS)";
-                case 2: return "Webcam (any app)";
-                case ConnNetwork: return "Network  " + IpString();
-                default: return "USB";
+                case 1: return sftlang::Tr("Webcam (OBS)", "摄像头 (OBS)");
+                case 2: return sftlang::Tr("Webcam (any app)", "摄像头 (通用)");
+                case ConnNetwork: return std::string(sftlang::Tr("NetworkChip", "网络")) + "  " + IpString();
+                default: return sftlang::Tr("USB", "USB");
             }
         }
 
@@ -606,69 +646,71 @@ namespace {
 
         void SetStream(bool on) {
             if (have_status) {
-                if (!SftapSetEnabled(on)) { Toast("The sysmodule did not answer"); }
-                else { Toast(on ? "Streaming turned on" : "Streaming turned off"); }
+                if (!SftapSetEnabled(on)) { Toast(sftlang::Tr("The sysmodule did not answer", "系统模块无响应")); }
+                else { Toast(on ? sftlang::Tr("Streaming turned on", "已开启串流") : sftlang::Tr("Streaming turned off", "已关闭串流")); }
             } else {
                 mkdir("sdmc:/config", 0777);
                 mkdir(ConfigDir, 0777);
                 if (on) { std::remove(StreamOff); } else { TouchFile(StreamOff); }
-                Toast(on ? "Streaming on from the next boot" : "Streaming off from the next boot");
+                Toast(on ? sftlang::Tr("Streaming on from the next boot", "已设置为下次开机开启串流")
+                         : sftlang::Tr("Streaming off from the next boot", "已设置为下次开机关闭串流"));
             }
         }
 
         void SetBoot(bool on) {
-            if (!installed) { Toast("The sysmodule is not installed"); return; }
+            if (!installed) { Toast(sftlang::Tr("The sysmodule is not installed", "尚未安装系统模块")); return; }
             std::remove(OldBootFlag);
             if (on) {
                 mkdir(LauncherDir, 0777);
                 mkdir((std::string(LauncherDir) + "/flags").c_str(), 0777);
-                if (!TouchFile(BootFlag)) { Toast("Could not write the boot flag"); return; }
+                if (!TouchFile(BootFlag)) { Toast(sftlang::Tr("Could not write the boot flag", "无法写入开机启动标记")); return; }
             } else {
                 std::remove(BootFlag);
             }
-            Toast(on ? "Starts with the console from the next boot" : "Will not start at the next boot");
+            Toast(on ? sftlang::Tr("Starts with the console from the next boot", "已启用开机自启（下次重启生效）")
+                     : sftlang::Tr("Will not start at the next boot", "已关闭开机自启（下次重启生效）"));
         }
 
         std::string FwText() {
             char b[64];
-            std::snprintf(b, sizeof(b), "%u.%u.%u%s", HOSVER_MAJOR(fw), HOSVER_MINOR(fw), HOSVER_MICRO(fw), FwTested() ? "" : " - untested");
+            std::snprintf(b, sizeof(b), "%u.%u.%u%s", HOSVER_MAJOR(fw), HOSVER_MINOR(fw), HOSVER_MICRO(fw),
+                          FwTested() ? "" : sftlang::Tr(" - untested", " - 未测试"));
             return b;
         }
         bool FwTested() { return HOSVER_MAJOR(fw) >= 21 && HOSVER_MAJOR(fw) <= 23; }
         std::string AmsText() {
-            if (ams == 0) { return "Unknown"; }
+            if (ams == 0) { return sftlang::Tr("UnknownVersion", "未知"); }
             char b[48];
             std::snprintf(b, sizeof(b), "%u.%u.%u", static_cast<u32>((ams >> 56) & 0xFF), static_cast<u32>((ams >> 48) & 0xFF), static_cast<u32>((ams >> 40) & 0xFF));
             return b;
         }
 
-        static std::string Check(bool ok) { return ok ? "Installed" : "Not found"; }
+        static std::string Check(bool ok) { return ok ? sftlang::Tr("Installed", "已安装") : sftlang::Tr("Not found", "未找到"); }
 
         void Build() {
             pages.clear();
             ReadLauncher();
-            const std::string boot_help =
-                "Whether the sysmodule starts with the console - about 30 s after boot, once the HOME menu is up, and only if "
-                "the other sysmodules leave it the memory it needs. Takes effect at the next boot. "
-                "Off is the clean way to disable it completely.";
+            const std::string boot_help = sftlang::Tr(
+                "boot_help",
+                "控制是否随开机启动（进入主菜单约 30 秒后运行，且需其他系统模块未耗尽共享内存）。修改后将在下次开机生效；若需彻底停用建议关闭此项。");
 
             /* ---- Home ---- */
             {
-                Page p{ "Home", {} };
+                Page p{ sftlang::Tr("Home", "主页"), {} };
                 p.rows.push_back({ Kind::Hero, "", nullptr, nullptr, nullptr, "", nullptr, {} });
-                p.rows.push_back(Toggle("Stream to PC", [this] { return StreamOn(); }, [this](int) { SetStream(!StreamOn()); },
-                    "Off: the sysmodule leaves the game alone (no debugging, cheats work) and sends nothing. "
-                    "The same switch as in the overlay; it is remembered across reboots."));
-                p.rows.push_back(Toggle("Start with the console", [this] { return installed && boot; }, [this](int) { SetBoot(!boot); }, boot_help,
-                    [this] { return installed ? std::string() : std::string("Not installed"); }, [] { return ui::Bad; }));
+                p.rows.push_back(Toggle(sftlang::Tr("Stream to PC", "串流到电脑"), [this] { return StreamOn(); }, [this](int) { SetStream(!StreamOn()); },
+                    sftlang::Tr("stream_toggle_help",
+                                "关闭后系统模块将停止附加到游戏（金手指等工具可正常使用），不再发送画面与音频。与悬浮层中的串流开关同步，重启后记忆。")));
+                p.rows.push_back(Toggle(sftlang::Tr("Start with the console", "开机自启"), [this] { return installed && boot; }, [this](int) { SetBoot(!boot); }, boot_help,
+                    [this] { return installed ? std::string() : std::string(sftlang::Tr("Not installed", "未安装")); }, [] { return ui::Bad; }));
                 p.rows.push_back({ Kind::Tiles, "", nullptr, nullptr, nullptr, "", nullptr, {
-                    { "Firmware", [this] { return FwText(); }, [this] { return FwTested() ? ui::Ink : ui::Warn; } },
-                    { "Atmosphere", [this] { return AmsText(); }, nullptr },
-                    { "Free memory at boot", [this] { return free_mem.empty() ? std::string("-") : free_mem; }, nullptr },
-                    { "Screenshots", [this] {
-                          char b[32];
-                          std::snprintf(b, sizeof(b), "%zu saved", shot_files);
-                          return std::string(b);
+                    { sftlang::Tr("Firmware", "系统固件"), [this] { return FwText(); }, [this] { return FwTested() ? ui::Ink : ui::Warn; } },
+                    { sftlang::Tr("Atmosphere", "大气层版本"), [this] { return AmsText(); }, nullptr },
+                    { sftlang::Tr("Free memory at boot", "开机可用内存"), [this] { return free_mem.empty() ? std::string("-") : free_mem; }, nullptr },
+                    { sftlang::Tr("ScreenshotsTile", "截图数量"), [this] {
+                          char nb[24];
+                          std::snprintf(nb, sizeof(nb), "%zu", shot_files);
+                          return sftlang::TrFmt("{n} saved", "已存 {n} 张", { { "{n}", nb } });
                       }, nullptr },
                 } });
                 pages.push_back(std::move(p));
@@ -676,205 +718,186 @@ namespace {
 
             /* ---- Stream ---- */
             {
-                Page p{ "Stream", {} };
-                p.rows.push_back(Choice("Connection", [this] {
-                        std::string v = ConnNames[set.conn];
-                        if (have_status && RunningConn() != set.conn) { v += " - after a restart"; }
+                Page p{ sftlang::Tr("StreamPage", "串流"), {} };
+                p.rows.push_back(Choice(sftlang::Tr("Connection", "连接方式"), [this] {
+                        std::string v = ConnName(set.conn);
+                        if (have_status && RunningConn() != set.conn) { v += sftlang::Tr(" - after a restart", "（重启后生效）"); }
                         else if (set.conn == ConnNetwork) { v += "  " + IpString(); }
                         return v;
                     },
                     [this](int d) {
                         set.conn = (set.conn + (d > 0 ? 1 : ConnCount - 1)) % ConnCount;
-                        SavedForBoot("switch the connection");
+                        SavedForBoot("switch the connection", "切换连接方式");
                     },
-                    "How the stream reaches the PC - one at a time. USB - PC viewer: the viewer app over the USB-C cable "
-                    "(handheld; sound, the lowest latency). USB - webcam (OBS): the Switch shows up as a USB camera, "
-                    "H.264 up to 1080p60, for OBS - picture only. USB - webcam (any app): an uncompressed camera the "
-                    "Windows Camera app, browsers, Discord or Zoom can open - 720p at 25 fps or 432p at 60. Network: the viewer "
-                    "app over Wi-Fi or the dock's LAN port, so you can play docked; set the viewer to Network too. A LAN adapter "
-                    "or strong 5 GHz Wi-Fi at Medium quality works best. Changes need a restart.",
+                    sftlang::Tr("connection_help",
+                                "串流传输方式（同时仅启用一种）：USB — 电脑接收端（掌机模式，带音频且延迟最低）；USB — 摄像头 (OBS)（最高 1080p60 H.264，仅画面）；USB — 摄像头 (通用)（免驱未压缩画面，支持系统相机/浏览器/Discord/Zoom，720p25 或 432p60）；网络串流（通过 Wi-Fi 或底座网口连接电脑接收端，支持底座 1080p 游玩，需将接收端同样设为网络模式，建议有线网或强 5GHz Wi-Fi 配中画质）。修改需重启主机生效。"),
                     [this] { return (have_status && RunningConn() != set.conn) ? ui::Warn : ui::Ink; }));
-                p.rows.push_back(Toggle("Game audio", [this] { return set.audio; }, [this](int) { set.audio = !set.audio; Saved(); },
-                    "Sends the game's sound to the PC viewer (M in the viewer mutes it). It comes from the console's own video "
-                    "recorder, as with SysDVR - games that turn video capture off have no sound in the stream unless "
-                    "\"Sound in no-record games\" is on. Webcam mode has no sound: a USB camera cannot carry it from the Switch.",
+                p.rows.push_back(Toggle(sftlang::Tr("Game audio", "游戏音频"), [this] { return set.audio; }, [this](int) { set.audio = !set.audio; Saved(); },
+                    sftlang::Tr("audio_help",
+                                "将游戏声音同步传输至电脑接收端（接收端按 M 可静音）。音频来自主机内置录屏功能（与 SysDVR 相同），禁止录屏的游戏需同时开启下方「禁录游戏声音补丁」才有声音。USB 摄像头模式受协议限制不包含音频。"),
                     [this] {
                         if (!set.audio || !have_status || st.version < 4) { return std::string(); }
                         switch (st.reserved & 0xFF) {
-                            case 1: return std::string("Playing");
-                            case 2: return std::string("Recorder unavailable");
-                            case 3: return std::string("Could not start");
+                            case 1: return std::string(sftlang::Tr("Playing", "播放中"));
+                            case 2: return std::string(sftlang::Tr("Recorder unavailable", "录音通道不可用"));
+                            case 3: return std::string(sftlang::Tr("Could not start", "未能启动音频"));
                             default: return std::string();
                         }
                     },
                     [this] { return (st.reserved & 0xFF) >= 2 ? ui::Warn : ui::Good; }));
-                p.rows.push_back(Toggle("Sound in no-record games", [this] { return sound == sftsound::State::On; },
+                p.rows.push_back(Toggle(sftlang::Tr("Sound in no-record games", "禁录游戏声音补丁"), [this] { return sound == sftsound::State::On; },
                     [this](int) {
-                        if (sound == sftsound::State::Missing) { Toast("The patches are not on the SD card - reinstall the Switch Frame Tap zip"); return; }
+                        if (sound == sftsound::State::Missing) { Toast(sftlang::Tr("The patches are not on the SD card - reinstall the Switch Frame Tap zip", "SD 卡上未找到补丁文件，请重新安装整合包")); return; }
                         const bool on = sound != sftsound::State::On;
-                        if (sftsound::Set(on)) { sound_changed = !sound_changed; Toast(on ? "On - restart the console to apply" : "Off - restart the console to apply"); }
-                        else { Toast("Could not change it - check the SD card"); }
+                        if (sftsound::Set(on)) { sound_changed = !sound_changed; Toast(on ? sftlang::Tr("On - restart the console to apply", "已开启 — 请重启主机以生效") : sftlang::Tr("Off - restart the console to apply", "已关闭 — 请重启主机以生效")); }
+                        else { Toast(sftlang::Tr("Could not change it - check the SD card", "更改失败，请检查 SD 卡")); }
                     },
-                    "Some games turn the console's video recorder off (Super Smash Bros. Ultimate, for one), and with it the "
-                    "sound the stream gets. This turns on dvr-patches (by exelix11, bundled): they let the recorder run for "
-                    "every game, so their sound comes through. Off by default; a restart applies it. Turn it off again if a "
-                    "game crashes with it on (a crash report for 0100000000000023).",
-                    [this] { return sound == sftsound::State::Missing ? std::string("Not installed") : sound_changed ? std::string("Restart to apply") : std::string(); },
+                    sftlang::Tr("sound_patch_help",
+                                "部分游戏（如《任天堂明星大乱斗 特别版》）会禁用系统录屏导致无法获取音频。此项将启用随附的 dvr-patches（exelix11 制作）以解除限制。默认关闭，开关后需重启主机；若某游戏启用后崩溃（产生 0100000000000023 报错），请关闭此项。"),
+                    [this] { return sound == sftsound::State::Missing ? std::string(sftlang::Tr("Not installed", "未安装")) : sound_changed ? std::string(sftlang::Tr("Restart to apply", "重启后生效")) : std::string(); },
                     [] { return ui::Warn; }));
-                p.rows.push_back(Toggle("Screen off while streaming", [this] { return set.screen_off; }, [this](int) { set.screen_off = !set.screen_off; Saved(); },
-                    "Turns the Switch's own screen dark while the stream runs, to save battery when you play on the PC. "
-                    "It comes back on the moment the stream stops: close the viewer, press HOME, or switch the stream "
-                    "off. Handheld only - a TV is not affected."));
-                p.rows.push_back(Action("Apps never streamed", [this] {
-                        char b[32];
-                        std::snprintf(b, sizeof(b), confirm_clear ? "Press A to clear" : excluded == 1 ? "1 app" : "%zu apps", excluded);
-                        return std::string(b);
+                p.rows.push_back(Toggle(sftlang::Tr("Screen off while streaming", "串流时熄屏"), [this] { return set.screen_off; }, [this](int) { set.screen_off = !set.screen_off; Saved(); },
+                    sftlang::Tr("screen_off_help",
+                                "在电脑端游玩串流画面时自动熄灭 Switch 主机屏幕以省电；关闭接收端、按下 HOME 键或停止串流时立即亮屏。仅限掌机模式，不影响底座 TV 输出。")));
+                p.rows.push_back(Action(sftlang::Tr("Apps never streamed", "忽略串流的应用"), [this] {
+                        if (confirm_clear) { return std::string(sftlang::Tr("Press A to clear", "再按 A 清空列表")); }
+                        char nb[24];
+                        std::snprintf(nb, sizeof(nb), "%zu", excluded);
+                        return sftlang::TrFmt("{n} apps", "{n} 个应用", { { "{n}", nb } });
                     },
                     [this](int) {
-                        if (excluded == 0) { Toast("No app is excluded"); return; }
+                        if (excluded == 0) { Toast(sftlang::Tr("No app is excluded", "当前没有已排除的应用")); return; }
                         if (!confirm_clear) { confirm_clear = true; return; }
                         confirm_clear = false;
                         std::remove(ExclFile);
                         if (have_status) { SftapReload(); }
-                        Toast("Every app is streamed again");
+                        Toast(sftlang::Tr("Every app is streamed again", "已清空，所有应用均可正常串流"));
                     },
-                    "Apps that refuse to run under a debugger - such as TiCo's protected builds - need the sysmodule to leave "
-                    "them alone. Turn \"Stream this app\" off in the overlay while one runs, and it is never attached again "
-                    "(no stream, no screenshots). A here clears the list.",
+                    sftlang::Tr("excluded_help",
+                                "部分带防调试保护的自制或加密应用无法在调试挂钩下运行。运行此类应用时在悬浮插件中关闭「串流当前应用」，此后将不再附加它。按 A 可清空忽略列表。"),
                     [this] { return confirm_clear ? ui::Warn : ui::Dim; }));
                 pages.push_back(std::move(p));
             }
 
             /* ---- Picture ---- */
             {
-                Page p{ "Picture", {} };
-                p.rows.push_back(Choice("Quality", [this] { return std::string(QualityNames[set.quality]); },
+                Page p{ sftlang::Tr("Picture", "画面"), {} };
+                p.rows.push_back(Choice(sftlang::Tr("Quality", "画质档位"), [this] { return std::string(QualityName(set.quality)); },
                     [this](int d) { set.quality = (set.quality + (d > 0 ? 1 : 2)) % 3; Saved(); },
-                    "High is the sharpest picture: about 80 Mbps in a fast 1080p race, so a recording from the PC viewer "
-                    "takes about 600 MB a minute. Medium is roughly half that and Low about a third, still clean. "
-                    "Calm games and 720p need much less. Lower it if the stream stutters on a slow cable or PC."));
-                p.rows.push_back(Choice("Keyframes", [this] { return std::string(KeyframeNames[set.keyframe]); },
+                    sftlang::Tr("quality_help",
+                                "高画质最清晰（高速 1080p 画面约 80 Mbps，电脑录制每分钟约 600 MB）；中画质码率约一半；低画质约三分之一且依旧清晰，720p 或慢节奏游戏占用更少。若传输或电脑解码卡顿可适当调低。")));
+                p.rows.push_back(Choice(sftlang::Tr("Keyframes", "关键帧间隔"), [this] { return std::string(KeyframeName(set.keyframe)); },
                     [this](int d) { set.keyframe = (set.keyframe + (d > 0 ? 1 : 3)) % 4; Saved(); },
-                    "A keyframe is a complete picture; the frames between only carry changes. More keyframes recover faster "
-                    "from a glitch, fewer save bandwidth."));
-                p.rows.push_back(Choice("Maximum resolution", [this] { return std::string(set.cap720 ? "720p" : "1080p (native)"); },
+                    sftlang::Tr("keyframe_help",
+                                "关键帧为完整画面帧，中间帧仅记录变化。关键帧更频繁则在花屏/丢包后恢复更快，间隔更长则更节省带宽。")));
+                p.rows.push_back(Choice(sftlang::Tr("Maximum resolution", "最大分辨率"), [this] { return std::string(set.cap720 ? sftlang::Tr("720p", "720p") : sftlang::Tr("1080p (native)", "1080p（原生）")); },
                     [this](int) { set.cap720 = !set.cap720; Saved(); },
-                    "1080p streams what the game renders in docked mode (with ReverseNX-RT in handheld). 720p scales it down: "
-                    "less bandwidth, and it runs at stock clocks."));
-                p.rows.push_back(Toggle("Faster memory while streaming", [this] { return set.mem_boost; },
+                    sftlang::Tr("max_res_help",
+                                "1080p 将直接串流游戏在底座模式（或掌机配合 ReverseNX-RT）下渲染的原生画面；720p 会将其缩放降低带宽，且无需超频即可流畅运行。")));
+                p.rows.push_back(Toggle(sftlang::Tr("Faster memory while streaming", "串流时提升内存频率"), [this] { return set.mem_boost; },
                     [this](int) { set.mem_boost = !set.mem_boost; Saved(); },
-                    "Runs the console's memory at 1600 MHz - the docked speed - while a stream runs, so heavy games are "
-                    "copied faster and stream at a higher frame rate on stock clocks. Uses a little more battery. Does "
-                    "nothing if an overclock already runs it faster. From the next stream."));
-                p.rows.push_back(Toggle("Scale other docked sizes up to 1080p", [this] { return set.scale1080; },
+                    sftlang::Tr("mem_boost_help",
+                                "串流期间将主机内存运行在 1600 MHz（底座默认频率）或更高，让重负载游戏帧拷贝更快、未超频时帧率更稳（略微增加耗电）。若你已手动超频更高则无影响。下次串流生效。")));
+                p.rows.push_back(Toggle(sftlang::Tr("Scale other docked sizes up to 1080p", "将非标准底座画面放大至 1080p"), [this] { return set.scale1080; },
                     [this](int) { set.scale1080 = !set.scale1080; Saved(); },
-                    "Some games draw docked at a size between 720p and 1080p - Super Mario Odyssey at 1600x900. They stream at "
-                    "720p by default; on, they are scaled up to 1080p, which can look better on a big screen but needs more "
-                    "bandwidth and adds a frame of latency. From the next stream."));
+                    sftlang::Tr("scale1080_help",
+                                "部分游戏在底座模式下渲染介于 720p 与 1080p 之间的分辨率（如《超级马力欧 奥德赛》为 1600x900）。默认会降为 720p；开启后会放大至 1080p，大屏观感更好但增加带宽并多约 1 帧延迟。下次串流生效。")));
                 pages.push_back(std::move(p));
             }
 
             /* ---- Screenshots ---- */
             {
-                Page p{ "Screenshots", {} };
-                p.rows.push_back(Toggle("Screenshot button", [this] { return set.shot; }, [this](int) { set.shot = !set.shot; Saved(); },
-                    "Press the button combo in any game to save the picture at the game's own resolution (1920x1080 "
-                    "docked or with ReverseNX-RT, 1280x720 handheld) as a PNG. Works with or without the PC viewer; the PC "
-                    "stream pauses briefly while it saves. With the Ultrahand overlay menu installed, a notification confirms each one."));
-                p.rows.push_back(Choice("Buttons", [this] { return set.shot_combo == ComboCustom ? CustomComboText() : std::string(ComboNames[set.shot_combo]); },
+                Page p{ sftlang::Tr("Screenshots", "截图"), {} };
+                p.rows.push_back(Toggle(sftlang::Tr("Screenshot button", "原生截图快捷键"), [this] { return set.shot; }, [this](int) { set.shot = !set.shot; Saved(); },
+                    sftlang::Tr("shot_toggle_help",
+                                "在游戏中按下组合键即可将游戏当前渲染分辨率（底座或配合 ReverseNX-RT 为 1920x1080，掌机为 1280x720）的无损 PNG 原图保存到 SD 卡。无需连接电脑即可使用；如安装了 Ultrahand 会弹出保存通知。")));
+                p.rows.push_back(Choice(sftlang::Tr("Buttons", "组合键"), [this] { return set.shot_combo == ComboCustom ? CustomComboText() : std::string(ComboName(set.shot_combo)); },
                     [this](int d) { set.shot_combo = (set.shot_combo + (d > 0 ? 1 : ComboCustom)) % (ComboCustom + 1); Saved(); },
-                    "Hold these together to take a screenshot. Pick a combo your game does not use - L3 + R3 (pressing both "
-                    "sticks in) is rarely used by games. Custom: your own buttons (below)."));
-                p.rows.push_back(Action("Record your own buttons", [this] {
-                        return set.shot_combo == ComboCustom ? std::string("Press A, then hold them") : std::string("For Custom");
+                    sftlang::Tr("shot_buttons_help",
+                                "同时按住这些按键触发截图。建议选择当前游戏不会用到的按键组合（L3 + R3 即双摇杆同时按下通常很少冲突）。选「自定义组合键」可使用下方录制功能。")));
+                p.rows.push_back(Action(sftlang::Tr("Record your own buttons", "录制自定义按键"), [this] {
+                        return set.shot_combo == ComboCustom ? std::string(sftlang::Tr("Press A, then hold them", "按 A 开始并长按组合键")) : std::string(sftlang::Tr("For Custom", "需选自定义模式"));
                     }, [](int) { g_record_combo = true; },
-                    "Record your own screenshot combo: press A here, then hold the buttons you want together for two "
-                    "seconds. Add the Capture button with the next setting - pressing it here would take a picture of this app."));
-                p.rows.push_back(Toggle("Custom combo with Capture", [this] { return set.shot_combo == ComboCustom && set.shot_capture; },
+                    sftlang::Tr("shot_record_help",
+                                "按 A 后请同时按住你想设定的按键并保持 2 秒即可录制完成。若要包含系统的「截图键（方形键）」，请使用下一项开关单独勾选（在此直接按下会误截本应用画面）。")));
+                p.rows.push_back(Toggle(sftlang::Tr("Custom combo with Capture", "自定义组合包含截图键"), [this] { return set.shot_combo == ComboCustom && set.shot_capture; },
                     [this](int) { set.shot_combo = ComboCustom; set.shot_capture = !set.shot_capture; Saved(); },
-                    "The Capture button (the square one) as part of the combo - for example ZR + Capture. The console still "
-                    "takes its own screenshot (a JPEG in the Album) when you press it, so you get both: the system's and this "
-                    "native-resolution PNG. Capture on its own also works: every system screenshot then gets a PNG too."));
-                p.rows.push_back(Choice("Save to", [this] { return std::string(set.shot_album ? "With the system's screenshots" : "Switch Frame Tap folder"); },
+                    sftlang::Tr("shot_capture_help",
+                                "将 Switch 的方形「截图键」纳入自定义组合（例如 ZR + 截图键）。按下时系统仍会在相册保存自带 JPEG，因此会同时获得原生分辨率 PNG；也可仅开启此键不设其他组合键。")));
+                p.rows.push_back(Choice(sftlang::Tr("Save to", "保存位置"), [this] { return std::string(set.shot_album ? sftlang::Tr("With the system's screenshots", "与系统相册放在一起") : sftlang::Tr("Switch Frame Tap folder", "Switch Frame Tap 专用目录")); },
                     [this](int) { set.shot_album = !set.shot_album; Saved(); },
-                    "Where the screenshots go. With the system's screenshots: the same Album folder on the SD card as the "
-                    "console's own (Nintendo/Album/year/month/day - under emuMMC, its own Nintendo folder), named by date so a "
-                    "PC lists them together. The Switch's Album app does not show them (it only shows Nintendo's own JPEGs); "
-                    "this app's screenshot viewer does. Switch Frame Tap folder: /switch/switch-frame-tap/screenshots."));
-                p.rows.push_back(Action("View screenshots", [this] {
-                        char b[32];
-                        std::snprintf(b, sizeof(b), "%zu saved", shot_files);
-                        return std::string(b);
+                    sftlang::Tr("shot_save_to_help",
+                                "选择 PNG 原图存放位置：系统相册目录（Nintendo/Album/年/月/日，虚拟系统下为其独立文件夹）方便连电脑统一整理，但系统「相册」不显示 PNG（可用下方截图浏览器查看）；专用目录为 /switch/switch-frame-tap/screenshots。")));
+                p.rows.push_back(Action(sftlang::Tr("View screenshots", "浏览已保存截图"), [this] {
+                        char nb[24];
+                        std::snprintf(nb, sizeof(nb), "%zu", shot_files);
+                        return sftlang::TrFmt("{n} saved", "已存 {n} 张", { { "{n}", nb } });
                     }, [](int) { g_open_gallery = true; },
-                    "Browse the screenshots on the SD card: A shows one full screen (Left/Right for the others), Y deletes."));
-                p.rows.push_back(Info("Taken this boot", [this] {
+                    sftlang::Tr("shot_view_help",
+                                "浏览 SD 卡上已保存的原生 PNG 截图：按 A 全屏预览（左右键切换前后），按 Y 删除。")));
+                p.rows.push_back(Info(sftlang::Tr("Taken this boot", "本次开机已截图"), [this] {
                         if (!have_status || st.version < 2) { return std::string("-"); }
-                        char b[48];
-                        std::snprintf(b, sizeof(b), st.shot_fails ? "%u (%u failed)" : "%u", st.shots, st.shot_fails);
-                        return std::string(b);
+                        char b[32], f[24];
+                        std::snprintf(b, sizeof(b), "%u", st.shots);
+                        if (st.shot_fails) {
+                            std::snprintf(f, sizeof(f), "%u", st.shot_fails);
+                            return sftlang::TrFmt("{n} ({fails} failed)", "{n} 张（{fails} 次失败）", { { "{n}", b }, { "{fails}", f } });
+                        }
+                        return sftlang::TrFmt("{n} shots", "{n} 张", { { "{n}", b } });
                     }, [this] { return (have_status && st.version >= 2 && st.shot_fails) ? ui::Warn : ui::Dim; },
-                    "Screenshots saved since the console started. Each 1080p PNG is about 6 MB (stored uncompressed, "
-                    "exactly the pixels the game drew)."));
+                    sftlang::Tr("shot_count_help",
+                                "统计本次开机以来保存的原生截图数量。每张 1080p 无压缩 PNG 原图体积约 6 MB。")));
                 pages.push_back(std::move(p));
             }
 
             /* ---- Beta ---- */
             {
-                Page p{ "Beta", {} };
-                p.rows.push_back(Section("Read at boot - restart the console after a change"));
-                p.rows.push_back(Toggle("Stream the HOME menu", [this] { return set.home_menu; },
-                    [this](int) { set.home_menu = !set.home_menu; SavedForBoot("apply it"); },
-                    "Also streams the HOME menu and the system screens when no game is on screen: the HOME menu itself, "
-                    "System Settings, the user picker, Controllers, My Page, the Album and the Homebrew Menu. "
-                    "No sound outside games yet.",
-                    [this] { return (have_status && RunningHomeMenu() != set.home_menu) ? std::string("Restart to apply") : std::string(); },
+                Page p{ sftlang::Tr("Beta", "实验功能"), {} };
+                p.rows.push_back(Section(sftlang::Tr("Read at boot - restart the console after a change", "开机读取设置 — 修改后需重启主机生效")));
+                p.rows.push_back(Toggle(sftlang::Tr("Stream the HOME menu", "串流主菜单（HOME）"), [this] { return set.home_menu; },
+                    [this](int) { set.home_menu = !set.home_menu; SavedForBoot("apply it", "使其生效"); },
+                    sftlang::Tr("home_menu_help",
+                                "在没有游戏运行时也可串流主菜单及系统界面：包括 HOME 主菜单、系统设置、选择用户、手柄设置、个人主页、相册及自制程序菜单（HBM）。暂不支持游戏外的系统音频。"),
+                    [this] { return (have_status && RunningHomeMenu() != set.home_menu) ? std::string(sftlang::Tr("Restart to apply", "重启后生效")) : std::string(); },
                     [] { return ui::Warn; }));
-                p.rows.push_back(Toggle("Stream the overlays", [this] { return set.overlays; },
-                    [this](int) { set.overlays = !set.overlays; SavedForBoot("apply it"); },
-                    "Puts the console's overlays in the stream, on top of the game: the volume bar, the quick settings "
-                    "(hold HOME), the power menu (hold POWER) and Tesla / Ultrahand menus. They are copied 10-20 times a "
-                    "second, so they move less smoothly than the game, and the power menu is a little soft.",
-                    [this] { return (have_status && RunningOverlays() != set.overlays) ? std::string("Restart to apply") : std::string(); },
+                p.rows.push_back(Toggle(sftlang::Tr("Stream the overlays", "串流系统悬浮层"), [this] { return set.overlays; },
+                    [this](int) { set.overlays = !set.overlays; SavedForBoot("apply it", "使其生效"); },
+                    sftlang::Tr("overlays_help",
+                                "将悬浮在游戏之上的系统浮层也一并串流：音量条、快捷设置（长按 HOME）、电源菜单（长按电源键）以及 Tesla / Ultrahand 菜单。每秒抓取 10–20 次，动态不如游戏顺滑。"),
+                    [this] { return (have_status && RunningOverlays() != set.overlays) ? std::string(sftlang::Tr("Restart to apply", "重启后生效")) : std::string(); },
                     [] { return ui::Warn; }));
                 /* v0.7.18 */
-                p.rows.push_back(Section("From the next app you start"));
-                p.rows.push_back(Toggle("Homebrew in docked mode (1080p)", [this] { return set.hb_docked; },
+                p.rows.push_back(Section(sftlang::Tr("From the next app you start", "下次启动自制程序时生效")));
+                p.rows.push_back(Toggle(sftlang::Tr("Homebrew in docked mode (1080p)", "自制程序底座模式（1080p）"), [this] { return set.hb_docked; },
                     [this](int) { set.hb_docked = !set.hb_docked; Saved(); },
-                    "Tells homebrew started by holding R over a game, or from a forwarder on the HOME menu, that the console is docked, so "
-                    "apps that choose their resolution from that - SDL2 ports, emulators - draw at 1080p and stream at "
-                    "1080p. The console's screen still shows them. Apps with a fixed 1280x720 picture stay 720p. "
-                    "Not for homebrew opened from the Album: there it has too little memory for 1080p."));
+                    sftlang::Tr("hb_docked_help",
+                                "在通过按住 R 键启动游戏（Title Override）或桌面直装图标打开自制程序时，告知程序主机处于底座模式，让 SDL2 移植游戏或模拟器按 1080p 渲染并串流。请勿从「相册」入口使用，因相册入口可用内存不足以支持 1080p。")));
                 /* v0.7.20 */
-                p.rows.push_back(Section("Right away"));
-                p.rows.push_back(Toggle("Controls from the viewer", [this] { return set.viewer_input; },
+                p.rows.push_back(Section(sftlang::Tr("Right away", "立即生效")));
+                p.rows.push_back(Toggle(sftlang::Tr("Controls from the viewer", "由接收端反控主机"), [this] { return set.viewer_input; },
                     [this](int) { set.viewer_input = !set.viewer_input; Saved(); },
-                    "A controller, the keyboard or the mouse of the PC play the Switch through the PC viewer, and a controller on the "
-                    "phone or TV through the Android app: they show up here as one more Pro Controller while the viewer is open, "
-                    "over USB or the network, in games and the HOME menu. "
-                    "Which of them play, and what each key does, is set in the viewer's Controller menu (top left, or G) "
-                    "and in the Android app's Settings. "
-                    "If a game only listens to one controller, pick it in Controllers > Change Grip/Order. "
-                    "The viewer needs version 0.7.20 or later."));
+                    sftlang::Tr("viewer_input_help",
+                                "允许用电脑接收端上的手柄、键盘、鼠标（或安卓/TV 端手柄）控制 Switch：连接后主机端会多出一个虚拟 Pro 手柄，可在游戏与主菜单中操控。可在电脑端「手柄与键鼠」中调整映射；若游戏只认 P1，请在「手柄 > 更改握法/顺序」切换。需 0.7.20 及以上接收端。")));
                 pages.push_back(std::move(p));
             }
 
             /* ---- Extras (v0.7.5: the optional tools, from their authors' GitHub releases) ---- */
             {
-                Page p{ "Extras", {} };
-                p.rows.push_back(Section("Downloaded from each tool's GitHub release"));
+                Page p{ sftlang::Tr("Extras", "扩展工具"), {} };
+                p.rows.push_back(Section(sftlang::Tr("Downloaded from each tool's GitHub release", "从各工具的官方 GitHub Release 下载安装")));
                 auto extra = [this, &p](const extras::Tool *t, bool (*has)(), std::function<std::string()> note, std::function<std::string()> blocked, const char *help) {
                     const int idx = static_cast<int>(p.rows.size());
                     p.rows.push_back(Action(t->name, [this, idx, has, note, blocked] {
-                            if (confirm_extra == idx) { return std::string(has() ? "A again: update" : "A again: install"); }
+                            if (confirm_extra == idx) { return std::string(has() ? sftlang::Tr("A again: update", "再按 A：更新") : sftlang::Tr("A again: install", "再按 A：安装")); }
                             const std::string b = blocked();
                             if (!b.empty()) { return b; }
-                            if (!has()) { return std::string("Not installed"); }
+                            if (!has()) { return std::string(sftlang::Tr("Not installed", "未安装")); }
                             const std::string n = note();
-                            return n.empty() ? std::string("Installed") : n;
+                            return n.empty() ? std::string(sftlang::Tr("Installed", "已安装")) : n;
                         },
                         [this, idx, t, blocked](int) {
                             const std::string b = blocked();
-                            if (!b.empty()) { Toast(b + " - one overclock tool at a time: remove it first"); return; }
+                            if (!b.empty()) { Toast(b + sftlang::Tr(" - one overclock tool at a time: remove it first", " — 超频工具只能保留一个，请先移除另一个")); return; }
                             if (confirm_extra != idx) { confirm_extra = idx; return; }
                             confirm_extra = -1;
                             g_pending_install = t;
@@ -887,125 +910,133 @@ namespace {
                 };
                 auto none = [] { return std::string(); };
                 extra(&extras::Ultrahand, extras::HasUltrahand, none, none,
-                      "The overlay menu (L + D-pad Down + right stick): Switch Frame Tap's overlay and the \"Screenshot saved\" "
-                      "notes need it. Includes nx-ovlloader; replaces Tesla Menu if you have it. Your Ultrahand settings are kept "
-                      "on an update. From github.com/ppkantorski/Ultrahand-Overlay.");
+                      sftlang::Tr("extra_ultrahand_help",
+                                  "悬浮菜单框架（快捷键 L + 下 + 右摇杆）：运行 Switch Frame Tap 悬浮插件及「已保存截图」通知需安装它（含 nx-ovlloader，会替换旧版 Tesla Menu；已有设置保留）。来源 github.com/ppkantorski/Ultrahand-Overlay。"));
                 extra(&extras::SaltyNX, extras::HasSaltyNX, none, none,
-                      "Needed by ReverseNX-RT: it loads plugins into games. It can clash with some game mods (modded Smash with "
-                      "Skyline crashed in testing) - if a game crashes, turn SaltyNX off. From github.com/masagrator/SaltyNX.");
+                      sftlang::Tr("extra_saltynx_help",
+                                  "ReverseNX-RT 依赖的插件注入模块。注意它可能与部分游戏 Mod（如使用 Skyline 的大乱斗 Mod）冲突导致崩溃；若游戏闪退可尝试关闭 SaltyNX。来源 github.com/masagrator/SaltyNX。"));
                 extra(&extras::ReverseNX, extras::HasReverseNX, none, none,
-                      "Makes a game render its docked 1080p picture in handheld, for 1080p over USB (overlay menu, then "
-                      "ReverseNX-RT). Needs SaltyNX; not every game supports it. From github.com/masagrator/ReverseNX-RT.");
+                      sftlang::Tr("extra_reversenx_help",
+                                  "让游戏在掌机模式下按底座模式 1080p 渲染，配合 USB 串流即可获得 1080p 画面（在悬浮插件里切换）。依赖 SaltyNX，并非所有游戏都支持。来源 github.com/masagrator/ReverseNX-RT。"));
                 extra(&extras::SysClk, extras::HasSysClk, none,
-                      [] { return extras::HasHorizonOC() ? std::string("Horizon OC is installed") : std::string(); },
-                      "Raises the clocks so 1080p streams at a full 60 fps (CPU 1785 MHz, set it in its overlay). Pick sys-clk or "
-                      "Horizon OC, not both. From github.com/retronx-team/sys-clk.");
+                      [] { return extras::HasHorizonOC() ? std::string(sftlang::Tr("Horizon OC is installed", "已安装 Horizon OC")) : std::string(); },
+                      sftlang::Tr("extra_sysclk_help",
+                                  "超频工具：将 CPU 调至 1785 MHz 可让 1080p 满帧 60 fps 串流（请在插件中调节）。sys-clk 与 Horizon OC 只能二选一。来源 github.com/retronx-team/sys-clk。"));
                 extra(&extras::HorizonOC, extras::HasHorizonOC,
-                      [] { return extras::HekateMissesHocKip() ? std::string("Installed - Hekate needs its kip") : std::string(); },
-                      [] { return extras::HasSysClk() ? std::string("sys-clk is installed") : std::string(); },
-                      "An overclocking tool with more headroom than sys-clk (CPU, GPU and RAM). Its authors warn that RAM "
-                      "overclocking can corrupt the NAND or the SD card: back both up first. It replaces atmosphere/exosphere.bin; "
-                      "booting with Hekate, the boot entry needs kip1=atmosphere/kips/hoc.kip and secmon=atmosphere/exosphere.bin. "
-                      "An update replaces hoc.kip, which holds its settings: save them again in its overlay afterwards. "
-                      "Pick sys-clk or Horizon OC, not both. From github.com/Horizon-OC/Horizon-OC.");
+                      [] { return extras::HekateMissesHocKip() ? std::string(sftlang::Tr("Installed - Hekate needs its kip", "已安装 — Hekate 需配置 kip")) : std::string(); },
+                      [] { return extras::HasSysClk() ? std::string(sftlang::Tr("sys-clk is installed", "已安装 sys-clk")) : std::string(); },
+                      sftlang::Tr("extra_horizonoc_help",
+                                  "超频上限更高的超频工具（支持 CPU/GPU/内存）。注意作者提示内存超频可能导致 NAND 或 SD 卡数据损坏，请先备份！会替换 atmosphere/exosphere.bin；Hekate 启动项需配 kip1=atmosphere/kips/hoc.kip 与 secmon=atmosphere/exosphere.bin。与 sys-clk 二选一。来源 github.com/Horizon-OC/Horizon-OC。"));
                 pages.push_back(std::move(p));
             }
 
             /* ---- Setup ---- */
             {
-                Page p{ "Setup", {} };
-                p.rows.push_back(Section("What is on the SD card"));
+                Page p{ sftlang::Tr("Setup", "安装检查"), {} };
+                p.rows.push_back(Section(sftlang::Tr("What is on the SD card", "SD 卡安装状态检查")));
                 auto check = [&p](const char *label, const char *path, bool needed, const char *help) {
                     p.rows.push_back(Info(label, [path] { return Check(FileExists(path)); },
                         [path, needed] { return FileExists(path) ? ui::Good : (needed ? ui::Bad : ui::Dim); }, help));
                 };
-                check("Sysmodule", ModuleNsp, true, "atmosphere/contents/0100000000000C20/exefs.nsp - the part that streams.");
-                check("Memory helper", "sdmc:/atmosphere/contents/0100000000000C21/exefs.nsp", true,
-                      "atmosphere/contents/0100000000000C21/exefs.nsp - starts the sysmodule once the console has booted, and while a viewer "
-                      "is connected lends it the streaming memory, so that game manuals, news and the eShop work whenever you are not streaming.");
-                check("Overlay", "sdmc:/switch/.overlays/switch-frame-tap.ovl", false,
-                      "switch/.overlays/switch-frame-tap.ovl - stream on/off, the beta features and handheld/docked from inside a game "
-                      "(needs the Tesla overlay loader - Ultrahand in Extras).");
-                p.rows.push_back(Info("System memory", [this] { return free_mem.empty() ? std::string("Not measured this boot") : free_mem + " free before it started"; }, nullptr,
-                    "All sysmodules share a few MB of the console's system memory with the system itself. When too little is left, "
-                    "launching a game can end on a black screen, and Switch Frame Tap does not start at all (the console still boots). "
-                    "Turning off a sysmodule you do not use frees some." +
-                    (others.empty() ? std::string() : std::string(" Sysmodules running at boot, biggest first:\n") + others)));
-                p.rows.push_back(Info("Firmware", [this] { return FwText(); }, [this] { return FwTested() ? ui::Dim : ui::Warn; },
-                    "This version was tested on firmware 21.x to 23.x. On other firmware the sysmodule does not "
-                    "stream unless \"Allow untested firmware\" is on."));
-                p.rows.push_back(Info("Atmosphere", [this] { return AmsText(); }, nullptr, "The custom firmware this runs on."));
-                p.rows.push_back(Info("Install type", [this] { return std::string(test_install ? "Test (applet-mitm.armed)" : "Release"); },
+                check(sftlang::Tr("Sysmodule", "系统模块"), ModuleNsp, true,
+                      sftlang::Tr("setup_sysmodule_help", "atmosphere/contents/0100000000000C20/exefs.nsp — 核心串流后台模块。"));
+                check(sftlang::Tr("Memory helper", "内存助手"), "sdmc:/atmosphere/contents/0100000000000C21/exefs.nsp", true,
+                      sftlang::Tr("setup_donor_help",
+                                  "atmosphere/contents/0100000000000C21/exefs.nsp — 开机后拉起系统模块，并在接收端连接期间借用小程序内存池，确保未串流时游戏手册、新闻和 eShop 正常可用。"));
+                check(sftlang::Tr("Overlay", "悬浮插件"), "sdmc:/switch/.overlays/switch-frame-tap.ovl", false,
+                      sftlang::Tr("setup_overlay_help",
+                                  "switch/.overlays/switch-frame-tap.ovl — 可在游戏内随时开关串流、实验功能及掌机/底座分辨率切换（需配合 Ultrahand / Tesla 悬浮框架）。"));
+                p.rows.push_back(Info(sftlang::Tr("System memory", "系统内存余量"),
+                    [this] {
+                        return free_mem.empty()
+                             ? std::string(sftlang::Tr("Not measured this boot", "本次开机未记录"))
+                             : sftlang::TrFmt("{mem} free before it started", "启动前剩余 {mem}", { { "{mem}", free_mem } });
+                    }, nullptr,
+                    sftlang::Tr("setup_mem_help",
+                                "所有后台系统模块共用仅数 MB 的系统保留内存。剩余过少时会导致游戏黑屏或 Switch Frame Tap 无法自启（主机仍可正常开机），停用不用的后台模块即可释放空间。") +
+                    (others.empty() ? std::string() : std::string(sftlang::Tr("setup_mem_others", "\n开机自启中的其他模块（按内存从大到小）：\n")) + others)));
+                p.rows.push_back(Info(sftlang::Tr("Firmware", "系统固件"), [this] { return FwText(); }, [this] { return FwTested() ? ui::Dim : ui::Warn; },
+                    sftlang::Tr("setup_fw_help",
+                                "当前版本已在系统 21.x 至 23.x 上测试通过。若处于其他系统版本，需开启下方「允许未测试固件」后才会串流。")));
+                p.rows.push_back(Info(sftlang::Tr("Atmosphere", "大气层版本"), [this] { return AmsText(); }, nullptr,
+                    sftlang::Tr("setup_ams_help", "当前运行的 Atmosphère 虚拟/真实系统版本。")));
+                p.rows.push_back(Info(sftlang::Tr("Install type", "安装模式"),
+                    [this] { return std::string(test_install ? sftlang::Tr("Test (applet-mitm.armed)", "测试模式 (applet-mitm.armed)") : sftlang::Tr("Release", "正式版模式")); },
                     [this] { return test_install ? ui::Warn : ui::Dim; },
-                    "A test install is driven by sdmc:/applet-mitm.armed and ignores config.ini. Delete that file for normal use."));
-                p.rows.push_back(Section("Advanced"));
-                p.rows.push_back(Choice("Start delay after boot", [this] { char b[32]; std::snprintf(b, sizeof(b), "%d s", DelaySeconds[set.delay]); return std::string(b); },
+                    sftlang::Tr("setup_type_help",
+                                "测试安装模式由 sdmc:/applet-mitm.armed 控制并会忽略 config.ini。日常正常使用请确保没有该文件。")));
+                p.rows.push_back(Section(sftlang::Tr("Advanced", "高级选项")));
+                p.rows.push_back(Choice(sftlang::Tr("Start delay after boot", "开机延迟启动"), [this] {
+                        char sb[16];
+                        std::snprintf(sb, sizeof(sb), "%d", DelaySeconds[set.delay]);
+                        return sftlang::TrFmt("{s} s", "{s} 秒", { { "{s}", sb } });
+                    },
                     [this](int d) { set.delay = (set.delay + (d > 0 ? 1 : 4)) % 5; Saved(); },
-                    "Seconds after boot before the sysmodule starts looking for a game. Applies from the next boot."));
-                p.rows.push_back(Toggle("Allow untested firmware", [this] { return set.any_fw; }, [this](int) { set.any_fw = !set.any_fw; Saved(); },
-                    "Stream on firmware this version was not tested on. It may work; it may also freeze the console, "
-                    "which needs a hard power-off. Applies from the next boot.", nullptr, nullptr));
+                    sftlang::Tr("setup_delay_help", "开机后等待多少秒再开始检测游戏并准备串流。修改后从下次开机起生效。")));
+                p.rows.push_back(Toggle(sftlang::Tr("Allow untested firmware", "允许在未测试固件上运行"), [this] { return set.any_fw; }, [this](int) { set.any_fw = !set.any_fw; Saved(); },
+                    sftlang::Tr("setup_any_fw_help",
+                                "允许在未经验证的 Switch 系统版本下强行开启串流。部分版本可能正常工作，但也可能导致主机死机（需长按电源键硬关机）。下次开机生效。"), nullptr, nullptr));
                 pages.push_back(std::move(p));
             }
 
             /* ---- Updates (v0.7.14) ---- */
             {
-                Page p{ "Updates", {} };
-                p.rows.push_back(Section("From this project's GitHub releases"));
-                p.rows.push_back(Action("Check for updates", [this] {
+                Page p{ sftlang::Tr("Updates", "更新"), {} };
+                p.rows.push_back(Section(sftlang::Tr("UpdatesSection", "从汉化仓库 GitHub Releases 检查更新")));
+                p.rows.push_back(Action(sftlang::Tr("Check for updates", "检查更新"), [this] {
                         switch (upd) {
-                            case Upd::Latest:    return std::string("Up to date");
-                            case Upd::Found:     return upd_rel.tag + " is available";
-                            case Upd::Installed: return upd_rel.tag + " installed";
+                            case Upd::Latest:    return std::string(sftlang::Tr("Up to date", "已是最新版本"));
+                            case Upd::Found:     return sftlang::TrFmt("{tag} is available", "发现新版本 {tag}", { { "{tag}", upd_rel.tag } });
+                            case Upd::Installed: return sftlang::TrFmt("{tag} installed", "已安装 {tag}", { { "{tag}", upd_rel.tag } });
                             case Upd::Failed:    return upd_msg;
-                            default:             return std::string("Not checked yet");
+                            default:             return std::string(sftlang::Tr("Not checked yet", "尚未检查"));
                         }
                     }, [](int) { g_pending_update = 1; },
-                    "Asks GitHub for the newest Switch Frame Tap - only full releases, unless \"Include betas\" below is on. "
-                    "The console must be online.",
+                    sftlang::Tr("upd_check_help",
+                                "向汉化仓库 GuoDongG/switch-frame-tap-zh 查询最新 Release（默认仅检查正式版，开启下方「包含测试版」后也会提示预览版）。需主机已联网。"),
                     [this] { return upd == Upd::Found ? ui::Good : upd == Upd::Failed ? ui::Warn : upd == Upd::Installed ? ui::Acc : ui::Dim; }));
-                p.rows.push_back(Action("Install the update", [this] {
-                        if (upd == Upd::Installed) { return std::string("Restart the console to finish"); }
+                p.rows.push_back(Action(sftlang::Tr("Install the update", "下载并安装更新"), [this] {
+                        if (upd == Upd::Installed) { return std::string(sftlang::Tr("Restart the console to finish", "请重启主机完成安装")); }
                         if (upd != Upd::Found) { return std::string("-"); }
-                        return confirm_update ? "A again: install " + upd_rel.tag : upd_rel.tag;
+                        return confirm_update ? sftlang::TrFmt("A again: install {tag}", "再按 A：确认安装 {tag}", { { "{tag}", upd_rel.tag } }) : upd_rel.tag;
                     }, [this](int) {
-                        if (upd == Upd::Installed) { Toast("Restart the console: hold POWER, Power Options, Restart"); return; }
-                        if (upd != Upd::Found) { Toast("Check for updates first"); return; }
+                        if (upd == Upd::Installed) { Toast(sftlang::Tr("Restart the console: hold POWER, Power Options, Restart", "请长按电源键 -> 电源选项 -> 重新启动")); return; }
+                        if (upd != Upd::Found) { Toast(sftlang::Tr("Check for updates first", "请先执行检查更新")); return; }
                         if (!confirm_update) { confirm_update = true; return; }
                         confirm_update = false;
                         g_pending_update = 2;
                     },
-                    "Downloads the new version's Switch zip and puts it on the SD card, as a manual update would: the "
-                    "sysmodule, the memory helper, the overlay and this app. Your settings are kept. The console runs the new "
-                    "version after a restart.",
+                    sftlang::Tr("upd_install_help",
+                                "从汉化仓库下载新版本 Switch 压缩包并覆盖到 SD 卡（自动保留个人配置，重启后生效）。"),
                     [this] { return confirm_update ? ui::Warn : upd == Upd::Found ? ui::Good : upd == Upd::Installed ? ui::Acc : ui::Dim; }));
-                p.rows.push_back(Toggle("Include betas", [this] { return set.update_betas; },
+                p.rows.push_back(Toggle(sftlang::Tr("Include betas", "包含测试版（Beta）"), [this] { return set.update_betas; },
                     [this](int) {
                         set.update_betas = !set.update_betas;
-                        if (!SaveSettings(set)) { Toast("Could not write config.ini"); return; }
+                        if (!SaveSettings(set)) { Toast(sftlang::Tr("Could not write config.ini", "无法写入 config.ini")); return; }
                         if (upd == Upd::Latest || upd == Upd::Found) { upd = Upd::Unknown; }
-                        Toast(set.update_betas ? "Betas are offered too - check again" : "Only full releases are offered");
+                        Toast(set.update_betas ? sftlang::Tr("Betas are offered too - check again", "已开启测试版检测 — 请重新检查更新")
+                                               : sftlang::Tr("Only full releases are offered", "已恢复仅检查正式发布版"));
                     },
-                    "Betas (pre-releases) try new things before a full release. They work for most people, but have had "
-                    "less testing - turn this off to stay on full releases."));
-                p.rows.push_back(Info("This version", [] { return std::string(AppVersion); }, nullptr,
-                    "The version of this app. The sysmodule and the overlay come in the same zip, so they match it."));
+                    sftlang::Tr("upd_betas_help",
+                                "测试版（预发布版）包含尚未进正式版的新特性，但测试不如正式版充分；关闭则只接收正式版本更新。")));
+                p.rows.push_back(Info(sftlang::Tr("This version", "当前版本"), [] { return std::string(AppVersion) + sftlang::Tr(" (zh-Hans)", "（简体中文汉化版）"); }, nullptr,
+                    sftlang::Tr("upd_ver_help", "当前管理端版本号，同属一套 Switch 端汉化包。")));
                 pages.push_back(std::move(p));
             }
 
             /* ---- About ---- */
             {
-                Page p{ "About", {} };
-                p.rows.push_back(Info("Version", [] { return std::string(AppVersion); }, nullptr,
-                    "Switch Frame Tap - native 1080p60 game streaming to a PC, over USB or the network."));
-                p.rows.push_back(Info("Source code", [] { return std::string("github.com/TomasUribe/switch-frame-tap"); }, nullptr,
-                    "Free and open source (GPL-2.0). Bug reports and ideas: the GitHub issues, or the GBAtemp thread."));
-                p.rows.push_back(Info("If something goes wrong", [] { return std::string("Hold Volume Up at boot"); }, nullptr,
-                    "Holding Volume Up while Atmosphere boots skips all sysmodules. Or turn off \"Start with the console\" on the "
-                    "Home page, or delete atmosphere/contents/0100000000000C20 and 0100000000000C21 on a PC."));
-                p.rows.push_back(Info("Thanks", [] { return std::string("Bundled and optional tools"); }, nullptr,
-                    "dvr-patches by exelix11 (sound in no-record games), SaltyNX and ReverseNX-RT by masagrator, Ultrahand by "
-                    "ppkantorski, sys-clk by the RetroNX team, Horizon OC by its team, and Atmosphere by SciresM and contributors."));
+                Page p{ sftlang::Tr("About", "关于"), {} };
+                p.rows.push_back(Info(sftlang::Tr("Version", "版本信息"), [] { return std::string(AppVersion) + sftlang::Tr(" (zh-Hans)", "（简体中文汉化版）"); }, nullptr,
+                    sftlang::Tr("about_ver_help", "Switch Frame Tap — 免采集卡通过 USB 或局域网将 Switch 画面以原生 1080p60 串流到电脑。")));
+                p.rows.push_back(Info(sftlang::Tr("Source code", "开源地址"), [] { return std::string("github.com/GuoDongG/switch-frame-tap-zh"); }, nullptr,
+                    sftlang::Tr("about_src_help", "基于 GPL-2.0 自由开源协议发布（汉化分支 github.com/GuoDongG/switch-frame-tap-zh，上游原版 TomasUribe/switch-frame-tap）。支持 /config/switch-frame-tap/lang/zh-Hans.json 自定义词条。")));
+                p.rows.push_back(Info(sftlang::Tr("If something goes wrong", "故障排查方式"), [] { return std::string(sftlang::Tr("Hold Volume Up at boot", "开机时按住音量 + 键")); }, nullptr,
+                    sftlang::Tr("about_recovery_help",
+                                "在 Atmosphere 启动时按住音量+可跳过全部系统模块；也可以在本软件「主页」关闭开机自启，或在电脑删除 SD 卡内 atmosphere/contents/0100000000000C20 与 0C21 目录。")));
+                p.rows.push_back(Info(sftlang::Tr("Thanks", "鸣谢"), [] { return std::string(sftlang::Tr("Bundled and optional tools", "随附组件与生态致谢")); }, nullptr,
+                    sftlang::Tr("about_thanks_help",
+                                "dvr-patches (exelix11)、SaltyNX & ReverseNX-RT (masagrator)、Ultrahand & libultrahand (ppkantorski)、sys-clk (RetroNX)、Horizon OC、Atmosphère (SciresM 及贡献者)。")));
                 pages.push_back(std::move(p));
             }
 
@@ -1085,18 +1116,18 @@ namespace {
         int cx = x + 28;
         const int cy = y + h - 46;
         cx += ui::Chip(a.ConnShort(), cx, cy, ui::Acc) + 8;
-        if (a.RunningHomeMenu()) { cx += ui::Chip("HOME menu", cx, cy, ui::Good) + 8; }
-        if (a.RunningOverlays()) { cx += ui::Chip("Overlays", cx, cy, ui::Good) + 8; }
-        if (!a.StreamOn() && a.installed) { cx += ui::Chip("Stream off", cx, cy, ui::Faint) + 8; }
-        if (a.upd == App::Upd::Found) { ui::Chip("Update " + a.upd_rel.tag + " available", cx, cy, ui::Warn); }
+        if (a.RunningHomeMenu()) { cx += ui::Chip(sftlang::Tr("HOME menu", "HOME 菜单"), cx, cy, ui::Good) + 8; }
+        if (a.RunningOverlays()) { cx += ui::Chip(sftlang::Tr("Overlays", "悬浮层"), cx, cy, ui::Good) + 8; }
+        if (!a.StreamOn() && a.installed) { cx += ui::Chip(sftlang::Tr("Stream off", "串流已关"), cx, cy, ui::Faint) + 8; }
+        if (a.upd == App::Upd::Found) { ui::Chip(sftlang::TrFmt("Update {tag} available", "发现新版本 {tag}", { { "{tag}", a.upd_rel.tag } }), cx, cy, ui::Warn); }
         if (streaming) {
             char b[32];
             std::snprintf(b, sizeof(b), "%u.%u", a.st.fps_x10 / 10, a.st.fps_x10 % 10);
             ui::Text(b, x + w - 30, y + 26, ui::Big, ui::Ink, 2);
             ui::Text("fps", x + w - 30, y + 76, ui::Small, ui::Dim, 2);
             if (a.st.game_fps_x10 != 0) {
-                std::snprintf(b, sizeof(b), "game %u.%u", a.st.game_fps_x10 / 10, a.st.game_fps_x10 % 10);
-                ui::Text(b, x + w - 30, y + 100, ui::Small, ui::Faint, 2);
+                std::snprintf(b, sizeof(b), "%u.%u", a.st.game_fps_x10 / 10, a.st.game_fps_x10 % 10);
+                ui::Text(sftlang::TrFmt("game {fps}", "游戏 {fps}", { { "{fps}", b } }), x + w - 30, y + 100, ui::Small, ui::Faint, 2);
             }
         }
     }
@@ -1154,8 +1185,8 @@ namespace {
     void DrawSidebar(App &a) {
         ui::Fill(0, 0, SideW, ui::H, ui::Surf);
         ui::Logo(26, 30, 40);
-        ui::Text("Switch Frame Tap", 100, 26, ui::Label, ui::Ink);
-        ui::Text(std::string("v") + AppVersion, 100, 54, ui::Small, ui::Faint);
+        ui::Text(sftlang::Tr("ManagerTitle", "Switch Frame Tap"), 100, 26, ui::Label, ui::Ink);
+        ui::Text(sftlang::TrFmt("v{ver} (zh-Hans)", "v{ver} 中文版", { { "{ver}", AppVersion } }), 100, 54, ui::Small, ui::Faint);
         for (int i = 0; i < static_cast<int>(a.pages.size()); ++i) {
             const int y = NavY + i * NavStep;
             const bool cur = i == a.page;
@@ -1255,11 +1286,13 @@ namespace {
 
         const Row *cur = a.CurRow();
         if (a.in_content) {
-            const char *act = cur == nullptr || !cur->change ? nullptr : cur->kind == Kind::Action ? "Open" : "Change";
-            if (act != nullptr) { DrawHints({ { "", '+', "Exit" }, { "", 'B', "Back" }, { "", 'A', act } }, SideW); }
-            else { DrawHints({ { "", '+', "Exit" }, { "", 'B', "Back" } }, SideW); }
+            const char *act = cur == nullptr || !cur->change ? nullptr
+                            : cur->kind == Kind::Action ? sftlang::Tr("Open", "打开")
+                            : sftlang::Tr("Change", "切换");
+            if (act != nullptr) { DrawHints({ { "", '+', sftlang::Tr("Exit", "退出") }, { "", 'B', sftlang::Tr("Back", "返回") }, { "", 'A', act } }, SideW); }
+            else { DrawHints({ { "", '+', sftlang::Tr("Exit", "退出") }, { "", 'B', sftlang::Tr("Back", "返回") } }, SideW); }
         } else {
-            DrawHints({ { "", '+', "Exit" }, { "", 'A', "Open" } }, SideW);
+            DrawHints({ { "", '+', sftlang::Tr("Exit", "退出") }, { "", 'A', sftlang::Tr("Open", "打开") } }, SideW);
         }
         DrawToast(a, CX + CW / 2);
         SDL_RenderPresent(ui::g_ren);
@@ -1302,9 +1335,9 @@ namespace {
         }
         void Delete() {
             if (files.empty()) { return; }
-            if (confirm != sel) { confirm = sel; note = "Press Y again to delete this screenshot"; return; }
+            if (confirm != sel) { confirm = sel; note = sftlang::Tr("Press Y again to delete this screenshot", "再按一次 Y 确认删除该截图"); return; }
             const std::string &path = files[sel];
-            note = std::remove(path.c_str()) == 0 ? "Deleted" : "Could not delete it";
+            note = std::remove(path.c_str()) == 0 ? sftlang::Tr("Deleted", "已删除") : sftlang::Tr("Could not delete it", "删除失败");
             files.erase(files.begin() + sel);
             if (sel >= static_cast<int>(files.size()) && sel > 0) { --sel; }
             confirm = -1;
@@ -1344,22 +1377,26 @@ namespace {
             SDL_RenderClear(ui::g_ren);
             DrawImageFit(g.tex, g.tw, g.th, 0, 0, ui::W, ui::H);
             ui::Fill(0, BarY, ui::W, ui::H - BarY, ui::Alpha(ui::Bg, 200));
-            char b[96];
-            std::snprintf(b, sizeof(b), "%s   (%d of %zu)", ShotLabel(g.files[g.sel]).c_str(), g.sel + 1, g.files.size());
-            ui::Text(b, 32, BarY + 17, ui::Body, ui::Ink);
-            DrawHints({ { "", 'B', "Back" }, { "", 'Y', "Delete" }, { "", 'R', "Next" }, { "", 'L', "Previous" } }, 0);
+            char idx_b[24], tot_b[24];
+            std::snprintf(idx_b, sizeof(idx_b), "%d", g.sel + 1);
+            std::snprintf(tot_b, sizeof(tot_b), "%zu", g.files.size());
+            ui::Text(sftlang::TrFmt("{label}   ({idx} of {total})", "{label}   ({idx} / {total})",
+                                    { { "{label}", ShotLabel(g.files[g.sel]) }, { "{idx}", idx_b }, { "{total}", tot_b } }),
+                     32, BarY + 17, ui::Body, ui::Ink);
+            DrawHints({ { "", 'B', sftlang::Tr("Back", "返回") }, { "", 'Y', sftlang::Tr("Delete", "删除") }, { "", 'R', sftlang::Tr("Next", "下一张") }, { "", 'L', sftlang::Tr("Previous", "上一张") } }, 0);
             if (!g.note.empty()) { ui::Text(g.note, ui::W / 2, 600, ui::Body, ui::Warn, 1); }
             SDL_RenderPresent(ui::g_ren);
             return;
         }
-        char cnt[48];
-        std::snprintf(cnt, sizeof(cnt), g.files.size() == 1 ? "%zu screenshot" : "%zu screenshots", g.files.size());
-        ScreenTop("Screenshots", cnt);
+        char cnt_b[24];
+        std::snprintf(cnt_b, sizeof(cnt_b), "%zu", g.files.size());
+        const std::string cnt = sftlang::TrFmt("{n} screenshots", "共 {n} 张截图", { { "{n}", cnt_b } });
+        ScreenTop(sftlang::Tr("Screenshots", "截图"), cnt);
         if (g.files.empty()) {
             ui::RRect(240, 200, 800, 220, 24, ui::Surf);
-            ui::Text("No screenshots yet", ui::W / 2, 250, ui::Title, ui::Ink, 1);
-            ui::Text("Turn on the screenshot button, then press the combo in a game.", ui::W / 2, 310, ui::Body, ui::Dim, 1);
-            DrawHints({ { "", 'B', "Back" } }, 0);
+            ui::Text(sftlang::Tr("No screenshots yet", "暂无截图"), ui::W / 2, 250, ui::Title, ui::Ink, 1);
+            ui::Text(sftlang::Tr("Turn on the screenshot button, then press the combo in a game.", "开启截图快捷键后，在游戏中按对应组合键即可保存原生截图。"), ui::W / 2, 310, ui::Body, ui::Dim, 1, 720);
+            DrawHints({ { "", 'B', sftlang::Tr("Back", "返回") } }, 0);
             if (!g.note.empty()) { ui::Text(g.note, 32, BarY + 17, ui::Body, ui::Warn); }
             SDL_RenderPresent(ui::g_ren);
             return;
@@ -1387,11 +1424,11 @@ namespace {
             ui::Text(info, PrevX + 24, GalTop + 432, ui::Label, ui::Ink);
             ui::Text(g.files[g.sel].substr(g.files[g.sel].rfind("sdmc:", 0) == 0 ? 5 : 0), PrevX + 24, GalTop + 468, ui::Small, ui::Faint, 0, PrevW - 48);
         } else if (g.tex_idx == g.sel) {
-            ui::Text("This file could not be opened.", PrevX + PrevW / 2, GalTop + 220, ui::Body, ui::Warn, 1);
+            ui::Text(sftlang::Tr("This file could not be opened.", "无法打开该截图文件。"), PrevX + PrevW / 2, GalTop + 220, ui::Body, ui::Warn, 1);
         } else {
-            ui::Text("Loading...", PrevX + PrevW / 2, GalTop + 220, ui::Body, ui::Dim, 1);
+            ui::Text(sftlang::Tr("Loading...", "正在加载..."), PrevX + PrevW / 2, GalTop + 220, ui::Body, ui::Dim, 1);
         }
-        DrawHints({ { "", 'B', "Back" }, { "", 'Y', "Delete" }, { "", 'A', "View" } }, 0);
+        DrawHints({ { "", 'B', sftlang::Tr("Back", "返回") }, { "", 'Y', sftlang::Tr("Delete", "删除") }, { "", 'A', sftlang::Tr("View", "全屏查看") } }, 0);
         if (!g.note.empty()) { ui::Text(g.note, 32, BarY + 17, ui::Body, ui::Warn); }
         SDL_RenderPresent(ui::g_ren);
     }
@@ -1454,10 +1491,10 @@ namespace {
      * held for two seconds is recorded; touch cancels, 20 s gives up */
     void RecordCombo(App &app, PadState &pad) {
         auto draw = [](const char *line1, const std::string &names, double frac) {
-            DrawProgressCard("Screenshot combo", line1, names.empty() ? std::string("-") : names, frac,
-                             "The Capture button is a separate setting (pressing it here would take a picture of this app).");
+            DrawProgressCard(sftlang::Tr("Screenshot combo", "录制截图组合键"), line1, names.empty() ? std::string("-") : names, frac,
+                             sftlang::Tr("The Capture button is a separate setting (pressing it here would take a picture of this app).", "方形截图键请在上一页单独勾选（在此直接按下会截屏）。"));
             ui::Fill(0, BarY, ui::W, 1, ui::Line);
-            ui::Text("Touch the screen to cancel", ui::W - 32, BarY + 17, ui::Body, ui::Dim, 2);
+            ui::Text(sftlang::Tr("Touch the screen to cancel", "轻触屏幕取消录制"), ui::W - 32, BarY + 17, ui::Body, ui::Dim, 2);
             SDL_RenderPresent(ui::g_ren);
         };
         auto names_of = [](uint32_t m) {
@@ -1473,11 +1510,11 @@ namespace {
             padUpdate(&pad);
             HidTouchScreenState ts = {};
             const bool touched = hidGetTouchScreenStates(&ts, 1) && ts.count > 0;
-            if (!touched) { touch_free = true; } else if (touch_free) { app.Toast("Not changed"); return; }
+            if (!touched) { touch_free = true; } else if (touch_free) { app.Toast(sftlang::Tr("Not changed", "未作修改")); return; }
             const uint32_t held = static_cast<uint32_t>(padGetButtons(&pad)) & sft::shotbuttons::AllButtons;
             if (!released) {                      /* the A that opened this first */
                 if (held == 0) { released = true; }
-                draw("Let go of all buttons...", "", 0.0);
+                draw(sftlang::Tr("Let go of all buttons...", "请先松开所有按键..."), "", 0.0);
                 continue;
             }
             if (held != last) { last = held; steady = 0; } else if (held != 0) { ++steady; }
@@ -1485,12 +1522,12 @@ namespace {
                 app.set.shot_mask = held;
                 app.set.shot_combo = ComboCustom;
                 app.Saved();
-                app.Toast("Screenshot combo: " + app.CustomComboText());
+                app.Toast(sftlang::TrFmt("Screenshot combo: {combo}", "截图组合键：{combo}", { { "{combo}", app.CustomComboText() } }));
                 return;
             }
-            draw(held ? "Keep holding them..." : "Hold the buttons you want, together", names_of(held), held ? steady / 120.0 : 0.0);
+            draw(held ? sftlang::Tr("Keep holding them...", "请继续保持按住...") : sftlang::Tr("Hold the buttons you want, together", "请同时按住你想设定的按键"), names_of(held), held ? steady / 120.0 : 0.0);
         }
-        app.Toast("Not changed");
+        app.Toast(sftlang::Tr("Not changed", "未作修改"));
     }
 
     /* v0.7.5: a Get extras download, with its progress on screen; B cancels */
@@ -1498,8 +1535,9 @@ namespace {
         const extras::Tool &t = *g_pending_install;
         g_pending_install = nullptr;
         auto draw = [&t](const char *what, double frac) {
-            DrawProgressCard("Get extras", t.name, what, frac, "From the official GitHub release");
-            DrawHints({ { "", 'B', "Cancel" } }, 0);
+            DrawProgressCard(sftlang::Tr("Get extras", "安装扩展工具"), t.name, what, frac,
+                             sftlang::Tr("From the official GitHub release", "下载自该工具官方 GitHub Release"));
+            DrawHints({ { "", 'B', sftlang::Tr("Cancel", "取消") } }, 0);
             SDL_RenderPresent(ui::g_ren);
         };
         u32 tick = 0;
@@ -1510,7 +1548,7 @@ namespace {
             if ((++tick % 4) == 0 || frac < 0.0) { draw(what, frac); }
             return true;
         };
-        draw("Connecting...", -1.0);
+        draw(sftlang::Tr("Connecting...", "正在连接..."), -1.0);
         std::string done, err;
         if (extras::Install(t, progress, &done, &err)) { app.Toast(done); }
         else { app.Toast(std::string(t.name) + ": " + err); }
@@ -1520,10 +1558,11 @@ namespace {
     /* v0.7.14: Check for updates / Install the update, with its progress on
      * screen; B cancels */
     void RunUpdate(App &app, PadState &pad, int mode) {
-        const char *title = mode == 1 ? "Check for updates" : "Update";
+        const char *title = mode == 1 ? sftlang::Tr("Check for updates", "检查更新") : sftlang::Tr("Update", "软件更新");
         auto draw = [title](const char *what, double frac) {
-            DrawProgressCard(title, "Switch Frame Tap", what, frac, "From this project's GitHub releases");
-            DrawHints({ { "\uE0A1", 'B', "Cancel" } }, 0);
+            DrawProgressCard(title, "Switch Frame Tap", what, frac,
+                             sftlang::Tr("From this project's GitHub releases", "查询 GitHub 汉化仓库 Releases"));
+            DrawHints({ { "\uE0A1", 'B', sftlang::Tr("Cancel", "取消") } }, 0);
             SDL_RenderPresent(ui::g_ren);
         };
         u32 tick = 0;
@@ -1534,19 +1573,19 @@ namespace {
             if ((++tick % 4) == 0 || frac < 0.0) { draw(what, frac); }
             return true;
         };
-        draw("Connecting...", -1.0);
+        draw(sftlang::Tr("Connecting...", "正在连接..."), -1.0);
         std::string err, done;
         if (mode == 1) {
             const int r = extras::CheckUpdate(AppVersion, app.set.update_betas, &app.upd_rel, progress, &err);
-            if (r < 0) { app.upd = App::Upd::Failed; app.upd_msg = err; app.Toast("Could not check: " + err); }
-            else if (r == 0) { app.upd = App::Upd::Latest; app.Toast(std::string("Switch Frame Tap ") + AppVersion + " is the newest"); }
-            else { app.upd = App::Upd::Found; app.Toast(app.upd_rel.tag + " is available - Install the update below"); }
+            if (r < 0) { app.upd = App::Upd::Failed; app.upd_msg = err; app.Toast(sftlang::TrFmt("Could not check: {err}", "检查失败：{err}", { { "{err}", err } })); }
+            else if (r == 0) { app.upd = App::Upd::Latest; app.Toast(sftlang::TrFmt("Switch Frame Tap {ver} is the newest", "Switch Frame Tap {ver} 已是最新", { { "{ver}", AppVersion } })); }
+            else { app.upd = App::Upd::Found; app.Toast(sftlang::TrFmt("{tag} is available - Install the update below", "发现新版本 {tag}，可在下方安装更新", { { "{tag}", app.upd_rel.tag } })); }
         } else if (extras::InstallUpdate(app.upd_rel, progress, &done, &err)) {
             app.upd = App::Upd::Installed;
             app.Toast(done);
         } else {
             app.upd_msg = err;
-            app.Toast("The update did not finish: " + err);
+            app.Toast(sftlang::TrFmt("The update did not finish: {err}", "更新未完成：{err}", { { "{err}", err } }));
         }
         app.Refresh();
     }
@@ -1601,10 +1640,14 @@ int main(int, char **) {
     ui::g_ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     SDL_SetRenderDrawBlendMode(ui::g_ren, SDL_BLENDMODE_BLEND);
 
-    PlFontData std_font = {}, ext_font = {};
+    PlFontData std_font = {}, ext_font = {}, cn_font = {};
     plGetSharedFontByType(&std_font, PlSharedFontType_Standard);
     plGetSharedFontByType(&ext_font, PlSharedFontType_NintendoExt);
-    ui::LoadFonts(std_font.address, std_font.size, ext_font.address, ext_font.size);
+    if (R_FAILED(plGetSharedFontByType(&cn_font, PlSharedFontType_ChineseSimplified))) {
+        cn_font = {};
+    }
+    ui::LoadFonts(std_font.address, std_font.size, ext_font.address, ext_font.size, cn_font.address, cn_font.size);
+    sftlang::Load();
 
     App app;
     app.fw = hosversionGet();

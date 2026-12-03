@@ -11,6 +11,8 @@
  * exist are kept (a tool's own settings), except its language files. Every
  * file is written as name.part and renamed, so a cut download never leaves a
  * half-written file in place.
+ *
+ * Modified 2026-12-03: Simplified Chinese status/error localization via i18n.hpp.
  */
 #pragma once
 #include <switch.h>
@@ -23,6 +25,7 @@
 #include <string>
 #include <functional>
 #include "../../common/sft_version.h"
+#include "i18n.hpp"
 
 namespace extras {
 
@@ -66,7 +69,7 @@ namespace extras {
     /* GET url into body (when non-null) or file */
     inline bool Get(const char *url, std::string *body, FILE *file, const Progress *p, const char *what, std::string *err) {
         CURL *c = curl_easy_init();
-        if (c == nullptr) { *err = "could not start a download"; return false; }
+        if (c == nullptr) { *err = sftlang::Tr("could not start a download", "无法启动下载"); return false; }
         detail::Sink sink = { body, file, p, what };
         curl_slist *hdr = curl_slist_append(nullptr, "Accept: application/vnd.github+json");
         curl_easy_setopt(c, CURLOPT_URL, url);
@@ -89,13 +92,13 @@ namespace extras {
         curl_easy_cleanup(c);
         if (rc == CURLE_OK) { return true; }
         if (rc == CURLE_COULDNT_RESOLVE_HOST || rc == CURLE_COULDNT_CONNECT || rc == CURLE_OPERATION_TIMEDOUT) {
-            *err = "GitHub could not be reached - is the Switch online?";
+            *err = sftlang::Tr("GitHub could not be reached - is the Switch online?", "无法连接到 GitHub，请确认 Switch 已联网");
         } else if (rc == CURLE_ABORTED_BY_CALLBACK) {
-            *err = "cancelled";
+            *err = sftlang::Tr("cancelled", "已取消");
         } else if (code != 0) {
-            char b[96];
-            std::snprintf(b, sizeof(b), "GitHub answered %ld", code);
-            *err = b;
+            char cb[32];
+            std::snprintf(cb, sizeof(cb), "%ld", code);
+            *err = sftlang::TrFmt("GitHub answered {code}", "GitHub 返回错误码 {code}", { { "{code}", cb } });
         } else {
             *err = curl_easy_strerror(rc);
         }
@@ -131,10 +134,11 @@ namespace extras {
         if (pre) { std::snprintf(url, sizeof(url), "https://api.github.com/repos/%s/releases?per_page=15", repo); }
         else { std::snprintf(url, sizeof(url), "https://api.github.com/repos/%s/releases/latest", repo); }
         std::string body;
-        if (!Get(url, &body, nullptr, p, "Asking GitHub for the latest version", err)) { return false; }
+        const std::string ask = sftlang::Tr("Asking GitHub for the latest version", "正在向 GitHub 查询最新版本...");
+        if (!Get(url, &body, nullptr, p, ask.c_str(), err)) { return false; }
         json_error_t je;
         json_t *root = json_loads(body.c_str(), 0, &je);
-        if (root == nullptr) { *err = "GitHub's answer could not be read"; return false; }
+        if (root == nullptr) { *err = sftlang::Tr("GitHub's answer could not be read", "无法解析 GitHub 返回的数据"); return false; }
         json_t *rel = root;
         if (pre) {
             rel = nullptr;
@@ -148,7 +152,7 @@ namespace extras {
         }
         const bool found = rel != nullptr && PickAsset(rel, match, out);
         json_decref(root);
-        if (!found) { *err = "its latest release has no file this app knows how to install"; }
+        if (!found) { *err = sftlang::Tr("its latest release has no file this app knows how to install", "最新版本中未找到可自动安装的文件"); }
         return found;
     }
 
@@ -175,17 +179,18 @@ namespace extras {
      * are skipped, and so is any file skip() names (v0.7.14) */
     inline bool Unzip(const char *zip, const Progress *p, int *written, int *kept, std::string *err, bool (*skip)(const char *) = nullptr) {
         unzFile z = unzOpen(zip);
-        if (z == nullptr) { *err = "the download is not a zip file"; return false; }
+        if (z == nullptr) { *err = sftlang::Tr("the download is not a zip file", "下载的文件不是有效的 zip 压缩包"); return false; }
         unz_global_info gi = {};
         unzGetGlobalInfo(z, &gi);
         static char buf[0x10000];
         int idx = 0;
         bool ok = true;
+        const std::string unp = sftlang::Tr("Unpacking", "正在解压...");
         for (int r = unzGoToFirstFile(z); r == UNZ_OK && ok; r = unzGoToNextFile(z), ++idx) {
             char name[512];
             unz_file_info fi = {};
             if (unzGetCurrentFileInfo(z, &fi, name, sizeof(name), nullptr, 0, nullptr, 0) != UNZ_OK) { ok = false; break; }
-            if (p != nullptr && *p && !(*p)("Unpacking", gi.number_entry ? static_cast<double>(idx) / gi.number_entry : -1.0)) { *err = "cancelled"; ok = false; break; }
+            if (p != nullptr && *p && !(*p)(unp.c_str(), gi.number_entry ? static_cast<double>(idx) / gi.number_entry : -1.0)) { *err = sftlang::Tr("cancelled", "已取消"); ok = false; break; }
             const size_t nl = std::strlen(name);
             if (nl == 0 || std::strstr(name, "..") != nullptr) { continue; }
             const std::string dest = std::string("sdmc:/") + name;
@@ -193,17 +198,17 @@ namespace extras {
             if (std::strchr(name, '/') == nullptr) { continue; }
             if ((Keep(name) && Exists(dest.c_str())) || (skip != nullptr && skip(name))) { ++*kept; continue; }
             MakeParents(dest);
-            if (unzOpenCurrentFile(z) != UNZ_OK) { *err = std::string("could not read ") + name; ok = false; break; }
+            if (unzOpenCurrentFile(z) != UNZ_OK) { *err = sftlang::TrFmt("could not read {name}", "无法读取 {name}", { { "{name}", name } }); ok = false; break; }
             const std::string part = dest + ".part";
             FILE *f = std::fopen(part.c_str(), "wb");
-            if (f == nullptr) { unzCloseCurrentFile(z); *err = std::string("could not write ") + name; ok = false; break; }
+            if (f == nullptr) { unzCloseCurrentFile(z); *err = sftlang::TrFmt("could not write {name}", "无法写入 {name}", { { "{name}", name } }); ok = false; break; }
             int n;
             while ((n = unzReadCurrentFile(z, buf, sizeof(buf))) > 0) {
                 if (std::fwrite(buf, 1, static_cast<size_t>(n), f) != static_cast<size_t>(n)) { n = -1; break; }
             }
             std::fclose(f);
             unzCloseCurrentFile(z);
-            if (n < 0 || !Replace(part, dest)) { std::remove(part.c_str()); *err = std::string("could not write ") + name; ok = false; break; }
+            if (n < 0 || !Replace(part, dest)) { std::remove(part.c_str()); *err = sftlang::TrFmt("could not write {name}", "无法写入 {name}", { { "{name}", name } }); ok = false; break; }
             ++*written;
         }
         unzClose(z);
@@ -260,7 +265,7 @@ namespace extras {
 
     /* the latest release of t, downloaded and in place; *done says what */
     inline bool Install(const Tool &t, const Progress &p, std::string *done, std::string *err) {
-        if (!NetUp()) { *err = "the network could not be started"; return false; }
+        if (!NetUp()) { *err = sftlang::Tr("the network could not be started", "无法启动网络"); return false; }
         Release rel;
         if (!Latest(t.repo, t.match, &rel, &p, err)) { return false; }
         mkdir("sdmc:/config", 0777);
@@ -268,10 +273,9 @@ namespace extras {
         mkdir("sdmc:/config/switch-frame-tap/downloads", 0777);
         const std::string tmp = std::string("sdmc:/config/switch-frame-tap/downloads/") + rel.name + ".part";
         FILE *f = std::fopen(tmp.c_str(), "wb");
-        if (f == nullptr) { *err = "could not write to the SD card"; return false; }
-        char what[96];
-        std::snprintf(what, sizeof(what), "Downloading %s %s", t.name, rel.tag.c_str());
-        const bool got = Get(rel.url.c_str(), nullptr, f, &p, what, err);
+        if (f == nullptr) { *err = sftlang::Tr("could not write to the SD card", "无法写入 SD 卡"); return false; }
+        const std::string what = sftlang::TrFmt("Downloading {name} {tag}", "正在下载 {name} {tag}", { { "{name}", t.name }, { "{tag}", rel.tag } });
+        const bool got = Get(rel.url.c_str(), nullptr, f, &p, what.c_str(), err);
         std::fclose(f);
         if (!got) { std::remove(tmp.c_str()); return false; }
         bool ok;
@@ -280,16 +284,23 @@ namespace extras {
             MakeParents(t.single_dest);
             ok = Replace(tmp, t.single_dest);
             written = ok ? 1 : 0;
-            if (!ok) { *err = "could not move the download into place"; }
+            if (!ok) { *err = sftlang::Tr("could not move the download into place", "无法移动下载的文件到目标路径"); }
         } else {
             ok = Unzip(tmp.c_str(), &p, &written, &kept, err);
             std::remove(tmp.c_str());
         }
         if (ok) {
-            char b[160];
-            std::snprintf(b, sizeof(b), "%s %s installed (%d file%s%s)%s", t.name, rel.tag.c_str(), written, written == 1 ? "" : "s",
-                          kept ? ", your settings kept" : "", t.sysmodule ? " - restart the console to start it" : "");
-            *done = b;
+            char nb[16];
+            std::snprintf(nb, sizeof(nb), "%d", written);
+            *done = sftlang::TrFmt("{name} {tag} installed ({n} files{kept}){reboot}",
+                "已安装 {name} {tag}（共 {n} 个文件{kept}）{reboot}",
+                {
+                    { "{name}", t.name },
+                    { "{tag}", rel.tag },
+                    { "{n}", nb },
+                    { "{kept}", kept ? sftlang::Tr(", your settings kept", "，原有设置已保留") : "" },
+                    { "{reboot}", t.sysmodule ? sftlang::Tr(" - restart the console to start it", " — 请重启主机生效") : "" }
+                });
         }
         return ok;
     }
@@ -302,7 +313,7 @@ namespace extras {
      * use (this app, the running sysmodule) are replaced on the card; the
      * console runs the new ones after a restart. */
 
-    constexpr const char *SelfRepo = "TomasUribe/switch-frame-tap";
+    constexpr const char *SelfRepo = "GuoDongG/switch-frame-tap-zh";
 
     inline bool SelfAsset(const char *n) { return EndsWith(n, "-switch.zip"); }
 
@@ -313,31 +324,32 @@ namespace extras {
 
     /* 1: rel is newer than current; 0: up to date; -1: *err says why not */
     inline int CheckUpdate(const char *current, bool pre, Release *rel, const Progress &p, std::string *err) {
-        if (!NetUp()) { *err = "the network could not be started"; return -1; }
+        if (!NetUp()) { *err = sftlang::Tr("the network could not be started", "无法启动网络"); return -1; }
         if (!Latest(SelfRepo, SelfAsset, rel, &p, err, pre)) { return -1; }
         return sft_version_cmp(rel->tag.c_str(), current) > 0 ? 1 : 0;
     }
 
     inline bool InstallUpdate(const Release &rel, const Progress &p, std::string *done, std::string *err) {
-        if (!NetUp()) { *err = "the network could not be started"; return false; }
+        if (!NetUp()) { *err = sftlang::Tr("the network could not be started", "无法启动网络"); return false; }
         mkdir("sdmc:/config", 0777);
         mkdir("sdmc:/config/switch-frame-tap", 0777);
         mkdir("sdmc:/config/switch-frame-tap/downloads", 0777);
         const std::string tmp = std::string("sdmc:/config/switch-frame-tap/downloads/") + rel.name + ".part";
         FILE *f = std::fopen(tmp.c_str(), "wb");
-        if (f == nullptr) { *err = "could not write to the SD card"; return false; }
-        char what[96];
-        std::snprintf(what, sizeof(what), "Downloading Switch Frame Tap %s", rel.tag.c_str());
-        const bool got = Get(rel.url.c_str(), nullptr, f, &p, what, err);
+        if (f == nullptr) { *err = sftlang::Tr("could not write to the SD card", "无法写入 SD 卡"); return false; }
+        const std::string what = sftlang::TrFmt("Downloading Switch Frame Tap {tag}", "正在下载 Switch Frame Tap {tag}", { { "{tag}", rel.tag } });
+        const bool got = Get(rel.url.c_str(), nullptr, f, &p, what.c_str(), err);
         std::fclose(f);
         if (!got) { std::remove(tmp.c_str()); return false; }
         int written = 0, kept = 0;
         const bool ok = Unzip(tmp.c_str(), &p, &written, &kept, err, SelfSkip);
         std::remove(tmp.c_str());
         if (ok) {
-            char b[160];
-            std::snprintf(b, sizeof(b), "Switch Frame Tap %s installed (%d files) - restart the console to finish", rel.tag.c_str(), written);
-            *done = b;
+            char nb[16];
+            std::snprintf(nb, sizeof(nb), "%d", written);
+            *done = sftlang::TrFmt("Switch Frame Tap {tag} installed ({n} files) - restart the console to finish",
+                "已安装 Switch Frame Tap {tag}（共 {n} 个文件）— 请重启主机完成更新",
+                { { "{tag}", rel.tag }, { "{n}", nb } });
         }
         return ok;
     }

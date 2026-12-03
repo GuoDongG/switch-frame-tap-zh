@@ -8,6 +8,8 @@
  *
  * It runs in a made-up SD card: run.sh builds one, with the files a full
  * install has, and the status a console streaming 1080p60 would answer.
+ *
+ * Modified 2026-12-03: Simplified Chinese preview text labels.
  */
 #define SFT_PREVIEW 1
 #include "../../manager/source/main.cpp"
@@ -92,7 +94,7 @@ int main(int argc, char **argv) {
     app.Refresh();
     app.GoPage(0);
     app.in_content = false;
-    app.Toast("Saved - restart the console to apply it");
+    app.Toast(sftlang::Tr("Saved - restart the console to apply it", "已保存 — 请重启主机以生效"));
     Settle(app, 4);
     Save(surf, out, "10-home-waiting");
 
@@ -100,8 +102,8 @@ int main(int argc, char **argv) {
     DrawGallery(g_gal);
     Save(surf, out, "11-gallery-empty");
 
-    DrawProgressCard("Get extras", "ReverseNX-RT", "Downloading...", 0.42, "From the official GitHub release");
-    DrawHints({ { "", 'B', "Cancel" } }, 0);
+    DrawProgressCard(sftlang::Tr("Get extras", "安装扩展工具"), "ReverseNX-RT", sftlang::Tr("Downloading...", "正在下载..."), 0.42, sftlang::Tr("From the official GitHub release", "下载自该工具官方 GitHub Release"));
+    DrawHints({ { "", 'B', sftlang::Tr("Cancel", "取消") } }, 0);
     Save(surf, out, "12-install");
     return 0;
 }

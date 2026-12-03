@@ -8,6 +8,8 @@
  * the clickable ones are; the next mouse event is matched against that.
  * Everything is in 720p units ("the height is 720"): the home screen is
  * 1280x720 logical, over the game it is scaled with the picture.
+ *
+ * Modified 2026-12-03: UTF-8 CJK truncation/wrapping and Simplified Chinese UI.
  */
 #pragma once
 
@@ -102,33 +104,66 @@ static int ui_focused(int id, int arg)
 
 static SDL_Color ui_alpha(SDL_Color c, int a) { c.a = (Uint8)a; return c; }
 
-/* text that does not fit: cut with "..." */
+/* text that does not fit: cut at UTF-8 codepoint boundary with "..." */
 static void ui_text_fit(SDL_Renderer *ren, const char *s, int x, int y, int px, int bold, SDL_Color c, int align, int maxw)
 {
-    char b[256];
-    snprintf(b, sizeof(b), "%s", s);
+    char b[512];
+    snprintf(b, sizeof(b), "%s", s ? s : "");
+    size_t n = strlen(b);
+    /* Trim any incomplete trailing UTF-8 codepoint after snprintf truncation */
+    if (n > 0) {
+        size_t i = n;
+        while (i > 0 && ((unsigned char)b[i - 1] & 0xC0) == 0x80) i--;
+        if (i > 0) {
+            unsigned char lead = (unsigned char)b[i - 1];
+            size_t expect = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
+            if (n - (i - 1) < expect) { b[i - 1] = 0; n = i - 1; }
+        }
+    }
     if (text_width(b, px, bold) > maxw) {
-        size_t n = strlen(b);
-        while (n > 3 && text_width(b, px, bold) > maxw) { b[--n] = 0; b[n - 1] = '.'; b[n - 2] = '.'; b[n - 3] = '.'; }
+        while (n > 0) {
+            while (n > 0 && ((unsigned char)b[n - 1] & 0xC0) == 0x80) n--;
+            if (n > 0) n--;
+            if (n + 3 < sizeof(b)) {
+                b[n] = '.'; b[n + 1] = '.'; b[n + 2] = '.'; b[n + 3] = 0;
+                if (text_width(b, px, bold) <= maxw || n == 0) break;
+            }
+        }
     }
     text_draw(ren, b, x, y, px, bold, c, align);
 }
 
-/* lines broken at spaces to fit maxw; returns the height used. align as text_draw: 0 = x is the left edge, 1 = x is the centre */
+/* lines broken at spaces or CJK codepoints to fit maxw; returns the height used.
+ * align as text_draw: 0 = x is the left edge, 1 = x is the centre */
 static int ui_wrap_a(SDL_Renderer *ren, const char *s, int x, int y, int px, int bold, SDL_Color c, int maxw, int lh, int align)
 {
-    char line[256];
+    char line[512];
     int used = 0;
+    if (!s) return 0;
     while (*s) {
-        size_t n = 0, last_space = 0;
-        while (s[n] && n < sizeof(line) - 1) {
-            memcpy(line, s, n + 1); line[n + 1] = 0;
-            if (text_width(line, px, bold) > maxw && last_space) break;
-            if (s[n] == ' ') last_space = n;
-            n++;
+        size_t n = 0, last_break = 0;
+        while (s[n]) {
+            const unsigned char c0 = (unsigned char)s[n];
+            size_t clen = 1;
+            if (c0 >= 0xF0) clen = 4;
+            else if (c0 >= 0xE0) clen = 3;
+            else if (c0 >= 0xC0) clen = 2;
+            for (size_t k = 1; k < clen; k++) {
+                if (!s[n + k]) { clen = k; break; }
+            }
+            if (n + clen >= sizeof(line)) break;
+            memcpy(line, s, n + clen);
+            line[n + clen] = 0;
+            if (text_width(line, px, bold) > maxw && last_break > 0) break;
+            if (s[n] == ' ') last_break = n;
+            else if (clen >= 2) last_break = n + clen;
+            else if (text_width(line, px, bold) > maxw && n > 0) { last_break = n; break; }
+            n += clen;
         }
-        size_t take = s[n] ? (last_space ? last_space : n) : n;
-        memcpy(line, s, take); line[take] = 0;
+        size_t take = s[n] ? (last_break ? last_break : n) : n;
+        if (take == 0) break;
+        memcpy(line, s, take);
+        line[take] = 0;
         text_draw(ren, line, x, y + used, px, bold, c, align);
         used += lh;
         s += take;
@@ -280,15 +315,15 @@ static void ui_gear_button(SDL_Renderer *ren, float xr, float y, float d, SDL_Co
     }
     if (hov) {
         const int px = d >= 38.f ? 14 : d >= 32.f ? 13 : 12;
-        const float tw = text_width("Settings", px, 1) + d * 0.48f;
+        const float tw = text_width("设置", px, 1) + d * 0.48f;
         const float th = d * 0.62f, ty = y + (d - th) * 0.5f;
         ui_rrect(ren, x - tw - d * 0.19f, ty, tw, th, th * 0.5f, (SDL_Color){ 21, 24, 30, 230 });
-        text_draw(ren, "Settings", (int)(x - d * 0.19f - tw * 0.5f), (int)(ty + th * 0.18f), px, 1, UI_INK, 1);
+        text_draw(ren, "设置", (int)(x - d * 0.19f - tw * 0.5f), (int)(ty + th * 0.18f), px, 1, UI_INK, 1);
     }
     ui_chrome_hit(x, y, d, id);
 }
 
-/* the controller button: a gamepad in a round button at the top left, "Controller" beside it on hover */
+/* the controller button: a gamepad in a round button at the top left, "手柄与键鼠" beside it on hover */
 static void ui_pad_button(SDL_Renderer *ren, float x, float y, float d, SDL_Color bg, int id)
 {
     const float inset = d * 0.17f;
@@ -305,10 +340,10 @@ static void ui_pad_button(SDL_Renderer *ren, float x, float y, float d, SDL_Colo
     }
     if (hov) {
         const int px = d >= 38.f ? 14 : d >= 32.f ? 13 : 12;
-        const float tw = text_width("Controller", px, 1) + d * 0.48f;
+        const float tw = text_width("手柄与键鼠", px, 1) + d * 0.48f;
         const float th = d * 0.62f, ty = y + (d - th) * 0.5f, tx = x + d + d * 0.19f;
         ui_rrect(ren, tx, ty, tw, th, th * 0.5f, (SDL_Color){ 21, 24, 30, 230 });
-        text_draw(ren, "Controller", (int)(tx + tw * 0.5f), (int)(ty + th * 0.18f), px, 1, UI_INK, 1);
+        text_draw(ren, "手柄与键鼠", (int)(tx + tw * 0.5f), (int)(ty + th * 0.18f), px, 1, UI_INK, 1);
     }
     ui_chrome_hit(x, y, d, id);
 }
@@ -534,7 +569,7 @@ static void ui_label(SDL_Renderer *ren, float x, float y, float h, const char *l
     }
 }
 
-static const char *const ui_hud_names[HUD_MODES] = { "Off", "FPS", "Graphs", "Full" };
+static const char *const ui_hud_names[HUD_MODES] = { "关闭", "FPS", "图表", "完整" };
 
 #include "padui.h"
 
@@ -570,9 +605,9 @@ static void ui_drawer(SDL_Renderer *ren, float x0, float y0, float pw, float ph)
     float top = y0 + head_h, bottom = y0 + ph - foot_h;
     if (bottom < top + ui_d(120)) { head_h = ui_d(48); foot_h = ui_d(4); top = y0 + head_h; bottom = y0 + ph - foot_h; }
     if (bottom <= top + ui_d(48)) {
-        text_draw(ren, g_ui_page == 1 ? "Controller" : "Settings", (int)cx, (int)(y0 + ui_d(16)), ui_px(20), 1, UI_INK, 0);
-        ui_button(ren, xr, 0, y0 + ui_d(14), "Close", UI_SURF2, UI_INK, H_CLOSE, 0, 1);
-        text_draw(ren, "Resize the window larger to use this", (int)(x0 + pw * 0.5f), (int)(y0 + ph * 0.5f), ui_px(15), 0, UI_DIM, 1);
+        text_draw(ren, g_ui_page == 1 ? "手柄与键鼠控制" : "设置", (int)cx, (int)(y0 + ui_d(16)), ui_px(20), 1, UI_INK, 0);
+        ui_button(ren, xr, 0, y0 + ui_d(14), "关闭", UI_SURF2, UI_INK, H_CLOSE, 0, 1);
+        text_draw(ren, "请调大窗口尺寸以查看设置界面", (int)(x0 + pw * 0.5f), (int)(y0 + ph * 0.5f), ui_px(15), 0, UI_DIM, 1);
         return;
     }
 
@@ -598,80 +633,80 @@ static void ui_drawer(SDL_Renderer *ren, float x0, float y0, float pw, float ph)
     /* ---- left column (or full width): connection + display ---- */
     if (g_ui_page != 1) {
         float y = y_l, cxi = cx_l, cwi = col_w, xri = xr_l;
-        ui_section(ren, cxi, &y, "CONNECTION");
+        ui_section(ren, cxi, &y, "连接方式");
         {
-            static const char *const conn[] = { "USB", "Network" };
+            static const char *const conn[] = { "USB", "网络" };
             const float h = ui_d(44), gap_y = ui_d(6);
             ui_row(H_CONN, 0, y, h);
-            ui_label(ren, cxi, y, h, "Connection", NULL, ui_focused(H_CONN, 0), cwi);
+            ui_label(ren, cxi, y, h, "连接模式", NULL, ui_focused(H_CONN, 0), cwi);
             ui_seg(ren, xri, 0, y + gap_y, conn, 2, g_conn == CONN_NET, H_CONN, 14, cwi * 0.55f);
             y += h + gap_y;
             if (g_conn == CONN_NET) {
-                char sub[96];
-                if (g_sock != SOCK_BAD && net_peer_for_menu()[0]) snprintf(sub, sizeof(sub), "Connected to %s", net_peer_for_menu());
-                else snprintf(sub, sizeof(sub), "%s", g_last_ip[0] ? g_last_ip : "Found by itself on the network");
+                char sub[192];
+                if (g_sock != SOCK_BAD && net_peer_for_menu()[0]) snprintf(sub, sizeof(sub), "已连接到 %s", net_peer_for_menu());
+                else snprintf(sub, sizeof(sub), "%s", g_last_ip[0] ? g_last_ip : "将在局域网内自动发现主机");
                 ui_row(H_IP, 0, y, h);
-                ui_label(ren, cxi, y, h, "Switch address", sub, ui_focused(H_IP, 0), cwi);
-                ui_button(ren, xri, 0, y + gap_y, "Type IP", UI_SURF3, UI_INK, H_IP, 0, act_ip_possible());
+                ui_label(ren, cxi, y, h, "Switch 地址", sub, ui_focused(H_IP, 0), cwi);
+                ui_button(ren, xri, 0, y + gap_y, "输入 IP", UI_SURF3, UI_INK, H_IP, 0, act_ip_possible());
                 y += h + gap_y;
             }
         }
 
-        ui_section(ren, cxi, &y, "DISPLAY");
+        ui_section(ren, cxi, &y, "显示设置");
         {
             const float h = ui_d(48), gap_y = ui_d(4), tog_y = ui_d(12);
             ui_row(H_FULL, 0, y, h);
-            ui_label(ren, cxi, y, h, "Fullscreen", "F11 / double / middle. FS: Alt-pan, Ctrl-wheel zoom, Ctrl-click reset", ui_focused(H_FULL, 0), cwi);
+            ui_label(ren, cxi, y, h, "全屏显示", "F11 / 双击 / 中键；全屏下 Alt+拖动 / Ctrl+滚轮缩放", ui_focused(H_FULL, 0), cwi);
             ui_toggle(ren, xri, y + tog_y, g_ui_win && (SDL_GetWindowFlags(g_ui_win) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0, H_FULL, 1);
             y += h + gap_y;
             ui_row(H_VSYNC, 0, y, h);
-            ui_label(ren, cxi, y, h, "Vsync", g_vsync ? "Smooth, no tearing (adds input lag)" : "Off: snappier UI + lower latency (may tear)", ui_focused(H_VSYNC, 0), cwi);
+            ui_label(ren, cxi, y, h, "垂直同步 (Vsync)", g_vsync ? "画面顺滑无撕裂 (略微增加输入延迟)" : "关闭：响应更快、延迟更低 (可能撕裂)", ui_focused(H_VSYNC, 0), cwi);
             ui_toggle(ren, xri, y + tog_y, g_vsync, H_VSYNC, 1);
             y += h + gap_y;
             ui_row(H_ASPECT, 0, y, h);
-            ui_label(ren, cxi, y, h, "Lock aspect ratio", g_lock_aspect ? "Window stays 16:9 while resizing (A)" : "Free resize; picture letterboxed (A)", ui_focused(H_ASPECT, 0), cwi);
+            ui_label(ren, cxi, y, h, "锁定 16:9 比例", g_lock_aspect ? "调整窗口大小时保持 16:9 比例 (A)" : "自由调整窗口，画面自动留黑边 (A)", ui_focused(H_ASPECT, 0), cwi);
             ui_toggle(ren, xri, y + tog_y, g_lock_aspect, H_ASPECT, 1);
             y += h + gap_y;
             ui_row(H_CHROMELESS, 0, y, h);
-            ui_label(ren, cxi, y, h, "Borderless window", g_chromeless ? "No title bar; drag the picture to move (B)" : "Normal window frame (B)", ui_focused(H_CHROMELESS, 0), cwi);
+            ui_label(ren, cxi, y, h, "无边框窗口", g_chromeless ? "隐藏标题栏，拖动画面移动窗口 (B)" : "显示标准窗口边框与标题栏 (B)", ui_focused(H_CHROMELESS, 0), cwi);
             ui_toggle(ren, xri, y + tog_y, g_chromeless, H_CHROMELESS, 1);
             y += h + gap_y;
             ui_row(H_HWDEC, 0, y, h);
-            char dec[64];
-            snprintf(dec, sizeof(dec), "Now: %s", g_dec_mode && g_dec_mode[0] ? g_dec_mode : (g_hwdec ? "the graphics card" : "the CPU"));
+            char dec[128];
+            snprintf(dec, sizeof(dec), "当前：%s", g_dec_mode && g_dec_mode[0] ? g_dec_mode : (g_hwdec ? "显卡硬解" : "CPU 软解"));
 #if defined(__APPLE__)
-            ui_label(ren, cxi, y, h, "Hardware decoding (beta)", dec, ui_focused(H_HWDEC, 0), cwi);
+            ui_label(ren, cxi, y, h, "硬件解码 (测试)", dec, ui_focused(H_HWDEC, 0), cwi);
 #else
-            ui_label(ren, cxi, y, h, "Hardware decoding", dec, ui_focused(H_HWDEC, 0), cwi);
+            ui_label(ren, cxi, y, h, "硬件解码", dec, ui_focused(H_HWDEC, 0), cwi);
 #endif
             ui_toggle(ren, xri, y + tog_y, g_hwdec, H_HWDEC, 1);
             y += h + gap_y;
             /* Dedicated blurb under the title for every mode (not the HUD "-" fallback). */
-            char why[120];
+            char why[192];
             if (g_upscaler == UP_OFF)
-                snprintf(why, sizeof(why), "No upscaling (U)");
+                snprintf(why, sizeof(why), "未开启画面超分 (U)");
             else if (g_upscaler == UP_FSR)
-                snprintf(why, sizeof(why), "AMD FidelityFX Super Resolution (U)");
+                snprintf(why, sizeof(why), "AMD FidelityFX 超分辨率 (U)");
             else if (g_upscaler == UP_NIS)
-                snprintf(why, sizeof(why), "NVIDIA Image Scaling (U)");
+                snprintf(why, sizeof(why), "NVIDIA 图像缩放 (U)");
 #ifdef _WIN32
             else if (g_upscaler == UP_RTX)
-                snprintf(why, sizeof(why), "NVIDIA RTX Video Super Resolution (U)");
+                snprintf(why, sizeof(why), "NVIDIA RTX 视频超分辨率 (U)");
 #endif
             else
                 snprintf(why, sizeof(why), "%s (U)", up_name[g_upscaler]);
             /* When live, prefer the real status (GPU / output size / restart note). */
             if (g_upscaler != UP_OFF) {
-                char live[120];
+                char live[192];
                 up_describe(ren, live, sizeof(live));
                 if (live[0] && strcmp(live, "-") != 0) snprintf(why, sizeof(why), "%s", live);
             }
             const float h_ups = ui_d(94);
             ui_row(H_UPS, 0, y, h_ups);
             if (ui_focused(H_UPS, 0)) ui_rrect(ren, cxi - ui_d(12), y - 2, cwi + ui_d(24), h_ups + 4, ui_d(10), UI_SURF2);
-            text_draw(ren, "Upscaling", (int)cxi, (int)(y + ui_d(2)), ui_px(17), 0, UI_INK, 0);
+            text_draw(ren, "画面超分辨率", (int)cxi, (int)(y + ui_d(2)), ui_px(17), 0, UI_INK, 0);
             ui_text_fit(ren, why, (int)cxi, (int)(y + ui_d(24)), ui_px(13), 0, UI_DIM, 0, (int)cwi);
-            static const char *const ups[] = { "Off", "FSR 1", "NIS", "RTX VSR" };
+            static const char *const ups[] = { "关闭", "FSR 1", "NIS", "RTX VSR" };
             ui_seg(ren, xri, 0, y + ui_d(48), ups, UP_COUNT, g_upscaler, H_UPS, 13, cwi);
             y += h_ups + gap_y;
 #ifdef __APPLE__
@@ -679,7 +714,7 @@ static void ui_drawer(SDL_Renderer *ren, float x0, float y0, float pw, float ph)
                 const float sh = ui_d(52), ty = y + ui_d(34);
                 ui_row(H_FSR_SHARP, 0, y, sh);
                 if (ui_focused(H_FSR_SHARP, 0)) ui_rrect(ren, cxi - ui_d(12), y - 2, cwi + ui_d(24), sh + 4, ui_d(10), UI_SURF2);
-                text_draw(ren, "FSR sharpness", (int)cxi, (int)(y + ui_d(4)), ui_px(16), 0, UI_INK, 0);
+                text_draw(ren, "FSR 锐度", (int)cxi, (int)(y + ui_d(4)), ui_px(16), 0, UI_INK, 0);
                 char value[16]; snprintf(value, sizeof(value), "%d%%", g_fsr_sharpness);
                 text_draw(ren, value, (int)xri, (int)(y + ui_d(4)), ui_px(15), 1, UI_ACC, 2);
                 const float vx = cxi + cwi * g_fsr_sharpness / 100.0f;
@@ -693,8 +728,8 @@ static void ui_drawer(SDL_Renderer *ren, float x0, float y0, float pw, float ph)
             const float h_hud = ui_d(74);
             ui_row(H_HUD, 0, y, h_hud);
             if (ui_focused(H_HUD, 0)) ui_rrect(ren, cxi - ui_d(12), y - 2, cwi + ui_d(24), h_hud + 4, ui_d(10), UI_SURF2);
-            text_draw(ren, "Stats overlay", (int)cxi, (int)(y + ui_d(4)), ui_px(17), 0, UI_INK, 0);
-            text_draw(ren, "O or F3", (int)xri, (int)(y + ui_d(7)), ui_px(13), 0, UI_DIM, 2);
+            text_draw(ren, "性能监控浮层", (int)cxi, (int)(y + ui_d(4)), ui_px(17), 0, UI_INK, 0);
+            text_draw(ren, "O 或 F3", (int)xri, (int)(y + ui_d(7)), ui_px(13), 0, UI_DIM, 2);
             ui_seg(ren, xri, 0, y + ui_d(32), ui_hud_names, HUD_MODES, g_hud, H_HUD, 13, cwi);
             y += h_hud + gap_y;
         }
@@ -706,8 +741,8 @@ static void ui_drawer(SDL_Renderer *ren, float x0, float y0, float pw, float ph)
         float y = use_cols == 2 ? y_r : y_l;
         float cxi = use_cols == 2 ? cx_r : cx_l, cwi = col_w, xri = use_cols == 2 ? xr_r : xr_l;
 
-        ui_section(ren, cxi, &y, "PICTURE");
-        if (!pic_neutral()) ui_button(ren, xri, 0, y - ui_d(36), "Reset", UI_SURF3, UI_INK, H_PIC_RESET, 0, 1);
+        ui_section(ren, cxi, &y, "画面调节");
+        if (!pic_neutral()) ui_button(ren, xri, 0, y - ui_d(36), "重置", UI_SURF3, UI_INK, H_PIC_RESET, 0, 1);
         for (int r = 0; r < PIC_N; r++) {
             const float h = ui_d(52);
             ui_row(H_PIC, r, y, h);
@@ -729,18 +764,18 @@ static void ui_drawer(SDL_Renderer *ren, float x0, float y0, float pw, float ph)
             y += h + ui_d(2);
         }
 
-        ui_section(ren, cxi, &y, "SOUND");
+        ui_section(ren, cxi, &y, "音频设置");
         {
             const float h = ui_d(48);
             ui_row(H_SOUND, 0, y, h);
-            ui_label(ren, cxi, y, h, "Game sound", g_mute ? "Muted (M)" : "On (M mutes)", ui_focused(H_SOUND, 0), cwi);
+            ui_label(ren, cxi, y, h, "游戏声音", g_mute ? "已静音 (按 M 恢复)" : "已开启 (按 M 静音)", ui_focused(H_SOUND, 0), cwi);
             ui_toggle(ren, xri, y + ui_d(12), !g_mute, H_SOUND, 1);
             y += h + ui_d(4);
             const float sh = ui_d(52), ty = y + ui_d(34);
             const int volume = SDL_AtomicGet(&g_volume);
             ui_row(H_VOLUME, 0, y, sh);
             if (ui_focused(H_VOLUME, 0)) ui_rrect(ren, cxi - ui_d(12), y - 2, cwi + ui_d(24), sh + 4, ui_d(10), UI_SURF2);
-            text_draw(ren, "Playback volume", (int)cxi, (int)(y + ui_d(4)), ui_px(16), 0, UI_INK, 0);
+            text_draw(ren, "播放音量", (int)cxi, (int)(y + ui_d(4)), ui_px(16), 0, UI_INK, 0);
             char value[16]; snprintf(value, sizeof(value), "%d%%", volume);
             text_draw(ren, value, (int)xri, (int)(y + ui_d(4)), ui_px(15), 1, UI_ACC, 2);
             const float vx = cxi + cwi * volume / 100.0f;
@@ -752,51 +787,51 @@ static void ui_drawer(SDL_Renderer *ren, float x0, float y0, float pw, float ph)
         }
 
         /* v0.7.20: the controller, keyboard and mouse have their own page */
-        ui_section(ren, cxi, &y, "CONTROLLER");
+        ui_section(ren, cxi, &y, "手柄与键鼠");
         {
             const float h = ui_d(48);
-            char sub[160];
+            char sub[192];
             ui_row(H_PADMENU, 0, y, h);
             if (ui_focused(H_PADMENU, 0)) ui_rrect(ren, cxi - ui_d(12), y - 2, cwi + ui_d(24), h + 4, ui_d(10), UI_SURF2);
-            ui_text_fit(ren, "Play the Switch from here", (int)cxi, (int)(y + h / 2 - ui_d(20)), ui_px(17), 0, UI_INK, 0, (int)(cwi - ui_d(96)));
+            ui_text_fit(ren, "使用电脑键鼠/手柄操控 Switch", (int)cxi, (int)(y + h / 2 - ui_d(20)), ui_px(17), 0, UI_INK, 0, (int)(cwi - ui_d(96)));
             ui_text_fit(ren, ui_pad_summary(sub, sizeof(sub)), (int)cxi, (int)(y + h / 2 + ui_d(2)), ui_px(13), 0, UI_DIM, 0, (int)(cwi - ui_d(96)));
-            ui_button(ren, xri, 0, y + ui_d(8), "Open", UI_SURF3, UI_INK, H_PADMENU, 0, 1);
+            ui_button(ren, xri, 0, y + ui_d(8), "打开", UI_SURF3, UI_INK, H_PADMENU, 0, 1);
             y += h + ui_d(4);
         }
 
-        ui_section(ren, cxi, &y, "RECORDING");
+        ui_section(ren, cxi, &y, "录像设置");
         {
             const float h = ui_d(48);
-            char rs[200], sub[200];
+            char rs[256], sub[256];
             rec_status(rs, sizeof(rs));
-            snprintf(sub, sizeof(sub), "%s", rec_active() ? rs + 5 : "MP4 with sound (R)");
+            snprintf(sub, sizeof(sub), "%s", rec_active() ? rs + 5 : "带音频的 MP4 视频 (R)");
             ui_row(H_REC, 0, y, h);
-            ui_label(ren, cxi, y, h, "Record", sub, ui_focused(H_REC, 0), cwi);
-            if (rec_active()) ui_button(ren, xri, 0, y + ui_d(8), "Stop", UI_BAD, (SDL_Color){ 30, 8, 8, 255 }, H_REC, 0, 1);
-            else ui_button(ren, xri, 0, y + ui_d(8), "Start", UI_SURF3, UI_INK, H_REC, 0, 1);
+            ui_label(ren, cxi, y, h, "屏幕录制", sub, ui_focused(H_REC, 0), cwi);
+            if (rec_active()) ui_button(ren, xri, 0, y + ui_d(8), "停止", UI_BAD, (SDL_Color){ 30, 8, 8, 255 }, H_REC, 0, 1);
+            else ui_button(ren, xri, 0, y + ui_d(8), "开始", UI_SURF3, UI_INK, H_REC, 0, 1);
             y += h + ui_d(2);
             /* v0.7.19: the v0.7.18 size lock, now a choice (off by default) */
             ui_row(H_REC1, 0, y, h);
-            ui_label(ren, cxi, y, h, "One file per recording",
-                     g_rec_one_file ? "Keeps the size it started at; other sizes are scaled" : "A new file when the picture size changes; never scaled",
+            ui_label(ren, cxi, y, h, "单次录制合并为单个文件",
+                     g_rec_one_file ? "保持初始分辨率；分辨率变化时自动缩放" : "分辨率变化时新建分段文件，保持原生画质",
                      ui_focused(H_REC1, 0), cwi);
             ui_toggle(ren, xri, y + ui_d(12), g_rec_one_file, H_REC1, 1);
             y += h + ui_d(2);
             const char *dir = rec_dir_for_menu();
             if (dir[0]) {
                 char line[1100];
-                snprintf(line, sizeof(line), "Saved in %s", dir);
+                snprintf(line, sizeof(line), "保存路径：%s", dir);
                 ui_text_fit(ren, line, (int)cxi, (int)y, ui_px(13), 0, UI_FAINT, 0, (int)cwi);
                 y += ui_d(24);
             }
         }
         /* v0.7.14: updates from GitHub (update.h) */
-        ui_section(ren, cxi, &y, "UPDATES");
+        ui_section(ren, cxi, &y, "检查更新");
         {
             const float h = ui_d(48);
-            char sb[220];
+            char sb[256];
             const int us = upd_state();
-            const char *btn = us == UPD_FOUND ? "Update" : us == UPD_READY ? "Restart" : (us == UPD_ERROR && g_upd.failed_update) ? "Try again" : "Check";
+            const char *btn = us == UPD_FOUND ? "更新" : us == UPD_READY ? "重启" : (us == UPD_ERROR && g_upd.failed_update) ? "重试" : "检查";
             const int can = us != UPD_CHECKING && us != UPD_GETTING && us != UPD_UNSUPPORTED;
             ui_row(H_UPD, 0, y, h);
             ui_label(ren, cxi, y, h, "Switch Frame Tap " SFT_VERSION, upd_status(sb, sizeof(sb)), ui_focused(H_UPD, 0), cwi);
@@ -804,11 +839,11 @@ static void ui_drawer(SDL_Renderer *ren, float x0, float y0, float pw, float ph)
                       us == UPD_FOUND || us == UPD_READY ? (SDL_Color){ 8, 20, 30, 255 } : UI_INK, H_UPD, 0, can);
             y += h + ui_d(4);
             ui_row(H_UPD_BETA, 0, y, h);
-            ui_label(ren, cxi, y, h, "Include betas", g_upd_betas ? "Offers test versions too" : "Only full releases", ui_focused(H_UPD_BETA, 0), cwi);
+            ui_label(ren, cxi, y, h, "包含测试版", g_upd_betas ? "同时检测测试版 (Beta)" : "仅检测正式版", ui_focused(H_UPD_BETA, 0), cwi);
             ui_toggle(ren, xri, y + ui_d(12), g_upd_betas, H_UPD_BETA, us != UPD_UNSUPPORTED);
             y += h + ui_d(4);
             ui_row(H_UPD_AUTO, 0, y, h);
-            ui_label(ren, cxi, y, h, "Check at start-up", "Looks for a new version when the viewer opens", ui_focused(H_UPD_AUTO, 0), cwi);
+            ui_label(ren, cxi, y, h, "启动时自动检查更新", "打开时检查 GitHub 汉化仓库更新", ui_focused(H_UPD_AUTO, 0), cwi);
             ui_toggle(ren, xri, y + ui_d(12), g_upd_check, H_UPD_AUTO, us != UPD_UNSUPPORTED);
             y += h + ui_d(4);
         }
@@ -816,7 +851,7 @@ static void ui_drawer(SDL_Renderer *ren, float x0, float y0, float pw, float ph)
         /* faint support line at the end of this column */
         {
             y += ui_d(18);
-            const char *pre = "Free and open source  -  ", *link = "support the project";
+            const char *pre = "免费开源软件  -  ", *link = "支持原作者";
             const int tw = text_width(pre, ui_px(13), 0), lw = text_width(link, ui_px(13), 0);
             text_draw(ren, pre, (int)cxi, (int)y, ui_px(13), 0, UI_FAINT, 0);
             const int hov = ui_in(cxi + tw, y - 2, lw, ui_d(20));
@@ -845,12 +880,12 @@ static void ui_drawer(SDL_Renderer *ren, float x0, float y0, float pw, float ph)
     SDL_FRect hb = { x0 + 1, y0, pw - 1, top - y0 }, fb = { x0 + 1, bottom, pw - 1, y0 + ph - bottom };
     SDL_RenderFillRectF(ren, &hb);
     SDL_RenderFillRectF(ren, &fb);
-    text_draw(ren, g_ui_page == 1 ? "Controller" : "Settings", (int)cx, (int)(y0 + (head_h >= ui_d(70) ? ui_d(24) : ui_d(14))),
+    text_draw(ren, g_ui_page == 1 ? "手柄与键鼠控制" : "设置", (int)cx, (int)(y0 + (head_h >= ui_d(70) ? ui_d(24) : ui_d(14))),
               head_h >= ui_d(70) ? ui_px(24) : ui_px(20), 1, UI_INK, 0);
     {
         const float by = y0 + (head_h >= ui_d(70) ? ui_d(22) : ui_d(12));
-        const float cw = ui_button(ren, xr, 0, by, "Close", UI_SURF2, UI_INK, H_CLOSE, 0, 1);
-        if (g_ui_page == 1) ui_button(ren, xr - cw - ui_d(8), 0, by, "Settings", UI_SURF2, UI_INK, H_PADBACK, 0, 1);
+        const float cw = ui_button(ren, xr, 0, by, "关闭", UI_SURF2, UI_INK, H_CLOSE, 0, 1);
+        if (g_ui_page == 1) ui_button(ren, xr - cw - ui_d(8), 0, by, "返回设置", UI_SURF2, UI_INK, H_PADBACK, 0, 1);
     }
     SDL_SetRenderDrawColor(ren, UI_LINE.r, UI_LINE.g, UI_LINE.b, UI_LINE.a);
     SDL_FRect l1 = { x0 + 1, top - 1, pw - 1, 1 }, l2 = { x0 + 1, bottom, pw - 1, 1 };
@@ -859,36 +894,36 @@ static void ui_drawer(SDL_Renderer *ren, float x0, float y0, float pw, float ph)
     if (show_footer && g_ui_page == 1) {
         float kx = cx;
         if (g_pcap_dev) {
-            text_draw(ren, g_pcap_dev == 1 ? "Press the key you want" : "Press the button you want", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 1, UI_ACC, 0);
-            kx += text_width(g_pcap_dev == 1 ? "Press the key you want" : "Press the button you want", ui_px(13), 1) + ui_d(14);
+            text_draw(ren, g_pcap_dev == 1 ? "请按键盘上的目标按键" : "请按手柄上的目标按键", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 1, UI_ACC, 0);
+            kx += text_width(g_pcap_dev == 1 ? "请按键盘上的目标按键" : "请按手柄上的目标按键", ui_px(13), 1) + ui_d(14);
             kx += ui_key(ren, kx, bottom + ui_d(12), "Esc") + ui_d(6);
-            text_draw(ren, "cancel", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
-            kx += text_width("cancel", ui_px(13), 0) + ui_d(14);
+            text_draw(ren, "取消", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
+            kx += text_width("取消", ui_px(13), 0) + ui_d(14);
             kx += ui_key(ren, kx, bottom + ui_d(12), "Delete") + ui_d(6);
-            text_draw(ren, "clear", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
+            text_draw(ren, "清除", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
         } else {
             kx += ui_key(ren, kx, bottom + ui_d(12), "Esc") + ui_d(6);
-            text_draw(ren, "close", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
-            kx += text_width("close", ui_px(13), 0) + ui_d(14);
-            kx += ui_key(ren, kx, bottom + ui_d(12), "Up/Down") + ui_d(6);
-            text_draw(ren, "move", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
-            kx += text_width("move", ui_px(13), 0) + ui_d(14);
+            text_draw(ren, "关闭", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
+            kx += text_width("关闭", ui_px(13), 0) + ui_d(14);
+            kx += ui_key(ren, kx, bottom + ui_d(12), "↑/↓") + ui_d(6);
+            text_draw(ren, "移动", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
+            kx += text_width("移动", ui_px(13), 0) + ui_d(14);
             kx += ui_key(ren, kx, bottom + ui_d(12), "Enter") + ui_d(6);
-            text_draw(ren, "change", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
-            kx += text_width("change", ui_px(13), 0) + ui_d(14);
+            text_draw(ren, "修改", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
+            kx += text_width("修改", ui_px(13), 0) + ui_d(14);
             kx += ui_key(ren, kx, bottom + ui_d(12), "Delete") + ui_d(6);
-            text_draw(ren, "clear", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
+            text_draw(ren, "清除", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
         }
     } else if (show_footer) {
         float kx = cx;
         kx += ui_key(ren, kx, bottom + ui_d(12), "Esc") + ui_d(6);
-        text_draw(ren, "close", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
-        kx += text_width("close", ui_px(13), 0) + ui_d(14);
-        kx += ui_key(ren, kx, bottom + ui_d(12), "Up/Down") + ui_d(6);
-        text_draw(ren, "move", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
-        kx += text_width("move", ui_px(13), 0) + ui_d(14);
-        kx += ui_key(ren, kx, bottom + ui_d(12), "Left/Right") + ui_d(6);
-        text_draw(ren, "change", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
+        text_draw(ren, "关闭", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
+        kx += text_width("关闭", ui_px(13), 0) + ui_d(14);
+        kx += ui_key(ren, kx, bottom + ui_d(12), "↑/↓") + ui_d(6);
+        text_draw(ren, "移动", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
+        kx += text_width("移动", ui_px(13), 0) + ui_d(14);
+        kx += ui_key(ren, kx, bottom + ui_d(12), "←/→") + ui_d(6);
+        text_draw(ren, "调整", (int)kx, (int)(bottom + ui_d(14)), ui_px(13), 0, UI_DIM, 0);
     }
     /* Scrollbar on the right of the content view (works without a mouse wheel). */
     ui_scrollbar(ren, x0 + pw - ui_d(14), top, view_h, g_ui_content_h, &g_ui_scroll);
@@ -972,9 +1007,9 @@ static void ui_rec_badge(SDL_Renderer *ren, int W, int H)
     const float k = (float)H / 720.0f, w720 = W / k;
     SDL_RenderSetScale(ren, sx * k, sy * k);
     const int s = (int)rec_seconds();
-    char t[32];
-    if (s >= 3600) snprintf(t, sizeof(t), "REC %d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
-    else snprintf(t, sizeof(t), "REC %d:%02d", s / 60, s % 60);
+    char t[48];
+    if (s >= 3600) snprintf(t, sizeof(t), "录制 %d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
+    else snprintf(t, sizeof(t), "录制 %d:%02d", s / 60, s % 60);
     /* top left, under the stats overlay when it is on */
     const float tw = text_width(t, 15, 1), w = tw + 46, x = 12 + ui_left_inset720(ren, W, H);
     const float y = g_hud == HUD_FPS ? 58 : g_hud == HUD_GRAPHS ? 258 : g_hud == HUD_FULL ? 512 : 12;
@@ -1062,66 +1097,87 @@ static void menu_draw(SDL_Renderer *ren)
     /* what it is waiting for */
     const char *head = "", *l1 = "", *l2 = "";
     SDL_Color hc = UI_ACC;
-    char errline[200];
+    char errline[320];
     switch (g_menu_state) {
     case MENU_WAITING:
         if (conn_for_menu()) {
-            head = "Looking for the Switch";
-            l1 = "Set Connection to Network in the Switch Frame Tap app on the Switch too.";
+            head = "正在搜索 Switch 主机";
+            l1 = "请在 Switch 端的 Switch Frame Tap 应用中也将连接模式设为网络 (Network)。";
             if (!ip_edit_for_menu()) { snprintf(errline, sizeof(errline), "%s", net_status_for_menu()); l2 = errline; }
         } else {
-            head = "Waiting for the Switch";
-            l1 = "Connect it to this PC with a USB-C cable, in handheld mode.";
-            l2 = "Playing docked? Choose Network.";
+            head = "正在等待连接 Switch";
+            l1 = "请在掌机模式下使用 USB-C 数据线将 Switch 连接到此电脑。";
+            l2 = "需要底座模式游玩？请切换到网络模式。";
         }
         break;
     case MENU_NODRIVER:
         hc = UI_WARN;
 #ifdef _WIN32
-        head = "The Switch needs its USB driver";
-        l1 = "Install WinUSB for it once with Zadig - see README-WINDOWS.txt.";
+        head = "Switch 缺少 USB 驱动程序";
+        l1 = "请使用 Zadig 为设备安装一次 WinUSB 驱动，详见 README-WINDOWS.txt。";
 #elif defined(__APPLE__)
-        head = "The Switch cannot be opened";
-        l1 = "Is another program using it (another viewer, OBS)? Close it, or plug the cable in again.";
+        head = "无法打开 Switch 设备";
+        l1 = "是否有其他程序（如另一个查看器或 OBS）正占用设备？请关闭后重试或重新插拔数据线。";
 #else
-        head = "The Switch cannot be opened";
-        l1 = "Install the USB rule (70-switch-frame-tap.rules) - see the README.";
+        head = "无法打开 Switch 设备";
+        l1 = "请安装 USB 权限规则 (70-switch-frame-tap.rules)，详见 README。";
 #endif
         snprintf(errline, sizeof(errline), "(%s)", g_menu_err);
         l2 = errline;
         break;
     case MENU_WRONG_DEVICE:
         hc = UI_WARN;
-        head = "Another USB program has the Switch";
+        head = "其他 USB 程序正占用 Switch";
         snprintf(errline, sizeof(errline),
-                 "The PC sees \"%s\". Remove or disable it on the SD card, install Switch Frame Tap, and reboot the console.",
+                 "当前电脑检测到 \"%s\"。请从 SD 卡移除或禁用该插件，安装 Switch Frame Tap 后重启主机。",
                  g_menu_other[0] ? g_menu_other : "SysDVR");
         l1 = errline;
-        l2 = "Or set Connection to Network in the Switch Frame Tap app and use Network here (Tab).";
+        l2 = "或者在 Switch 端应用中开启网络模式，并在此处按 Tab 切换到网络模式。";
         break;
     case MENU_PAUSED:
         hc = UI_GOOD;
-        head = "Connected - the game is not on screen";
-        l1 = "Go back to the game, or start one, and the picture returns here.";
-        l2 = "Nothing? Check that streaming is on in the overlay or the app on the Switch.";
+        head = "已连接 - 游戏画面未显示在屏幕上";
+        l1 = "返回游戏或启动一款游戏后，画面将自动显示在这里。";
+        l2 = "仍无画面？请检查 Switch 端相册插件或管理应用中是否已开启串流。";
         break;
     default:
         hc = UI_GOOD;
-        head = net_peer_for_menu()[0] ? "Connected over the network" : "Connected";
-        l1 = "Start a game on the Switch and the picture appears here.";
-        l2 = "Nothing? Check that streaming is on in the overlay or the app on the Switch.";
+        head = net_peer_for_menu()[0] ? "已通过网络连接到主机" : "已连接";
+        l1 = "在 Switch 上启动游戏后，画面将自动出现在这里。";
+        l2 = "仍无画面？请检查 Switch 端相册插件或管理应用中是否已开启串流。";
         break;
     }
-    char st_head[64], st_detail[120];
+    char st_head[128], st_detail[240];
     uint32_t st_reason = 0;
     if ((g_menu_state == MENU_CONNECTED || g_menu_state == MENU_PAUSED) &&
         status_for_menu(st_head, sizeof(st_head), st_detail, sizeof(st_detail), &st_reason)) {
-        head = st_head;
-        l1 = st_detail;
+        static const char *const zh_status[][2] = {
+            { "", "" },
+            { "已连接 - 当前未运行游戏", "启动一款游戏后，画面将显示在此处。" },
+            { "已连接 - 游戏画面未在前台", "HOME 菜单与系统界面无法串流，请返回游戏。" },
+            { "已暂停 - 说明书、eShop 或其他小程序运行中", "关闭该界面几秒后，画面将自动恢复。" },
+            { "串流功能已关闭", "请在 Switch 端相册插件或管理应用中开启串流。" },
+            { "当前应用已被排除串流", "请在管理应用的排除列表中移除该应用。" },
+            { "当前系统固件版本未经测试", "可尝试更新 Switch Frame Tap，或在 config.ini 中设置 allow_untested_firmware = 1。" },
+            { "视频编码引擎停止响应", "请重启 Switch 主机以恢复串流。" },
+            { "当前可用内存不足，无法串流", "系统每过几秒会自动重试。" },
+            { "未捕获到该游戏的画面", "请重启游戏；若问题持续发生，请提交日志排查。" },
+            { "正在启动串流...", "" },
+            { "已暂停 - 系统键盘已打开", "键盘打开期间无足够内存进行串流，关闭后将自动恢复。" },
+            { "该游戏渲染分辨率高于 1080p", "Switch Frame Tap 最高支持 1920x1080 分辨率串流。" },
+            { "USB 连接速度过慢 (USB 1.1, 12 Mbps)", "请更换 USB 接口、转接头或数据线，或改用网络模式。" },
+        };
+        if (st_reason < sizeof(zh_status) / sizeof(zh_status[0]) && zh_status[st_reason][0][0]) {
+            head = zh_status[st_reason][0];
+            l1 = zh_status[st_reason][1];
+        } else {
+            head = st_head;
+            l1 = st_detail;
+        }
         l2 = "";
         hc = (st_reason == 1 || st_reason == 2 || st_reason == 10) ? UI_GOOD : UI_WARN;
     }
-    char title[96], rest[96], first[200];
+    char title[160], rest[160], first[256];
     snprintf(title, sizeof(title), "%s", head);
     {
         char *dash = strstr(title, " - ");
@@ -1208,7 +1264,7 @@ static void menu_draw(SDL_Renderer *ren)
 
     /* USB / Network - in document flow, not pinned to the bottom */
     {
-        static const char *const conn[] = { "USB", "Network" };
+        static const char *const conn[] = { "USB", "网络" };
         if (ip_edit_for_menu()) {
             const float fw = ui_d(280) < pw - pad * 2 ? ui_d(280) : pw - pad * 2;
             ui_rrect(ren, cx - fw / 2, y - 2, fw, ui_d(36), ui_d(10), UI_ACC);
@@ -1217,13 +1273,13 @@ static void menu_draw(SDL_Renderer *ren)
             snprintf(ipl, sizeof(ipl), "%s%s", ip_edit_for_menu(), ((SDL_GetTicks() / 500) & 1) ? "_" : " ");
             text_draw(ren, ipl, (int)(cx - fw / 2 + ui_d(14)), (int)(y + ui_d(6)), ui_px(16), 0, UI_INK, 0);
             y += ui_d(40);
-            text_draw(ren, "Enter to connect, Esc to cancel", (int)cx, (int)y, ui_px(12), 0, UI_DIM, 1);
+            text_draw(ren, "按 Enter 连接，按 Esc 取消", (int)cx, (int)y, ui_px(12), 0, UI_DIM, 1);
             y += ui_d(28);
         } else {
             ui_seg(ren, -1, cx, y, conn, 2, conn_for_menu(), H_CONN, 14, pw - pad * 2);
             y += ui_d(40);
             if (conn_for_menu() && act_ip_possible()) {
-                ui_button(ren, -1, cx, y, "Type the Switch's IP", (SDL_Color){ 0, 0, 0, 0 }, UI_ACC, H_IP, 0, 1);
+                ui_button(ren, -1, cx, y, "手动输入 Switch IP 地址", (SDL_Color){ 0, 0, 0, 0 }, UI_ACC, H_IP, 0, 1);
                 y += ui_d(40);
             }
         }
@@ -1233,11 +1289,11 @@ static void menu_draw(SDL_Renderer *ren)
     {
         const int us = upd_state();
         if (us == UPD_FOUND || us == UPD_GETTING || us == UPD_READY || (us == UPD_ERROR && g_upd.failed_update)) {
-            char lb[96];
-            if (us == UPD_FOUND) snprintf(lb, sizeof(lb), "Update to %s", g_upd.tag);
-            else if (us == UPD_GETTING) snprintf(lb, sizeof(lb), "Downloading %s...", g_upd.tag);
-            else if (us == UPD_READY) snprintf(lb, sizeof(lb), "Restart to use %s", g_upd.tag);
-            else snprintf(lb, sizeof(lb), "Update failed - try again");
+            char lb[160];
+            if (us == UPD_FOUND) snprintf(lb, sizeof(lb), "更新至 %s", g_upd.tag);
+            else if (us == UPD_GETTING) snprintf(lb, sizeof(lb), "正在下载 %s...", g_upd.tag);
+            else if (us == UPD_READY) snprintf(lb, sizeof(lb), "重启以启用 %s", g_upd.tag);
+            else snprintf(lb, sizeof(lb), "更新失败 - 点击重试");
             y += ui_d(4);
             ui_button(ren, -1, cx, y, lb, us == UPD_ERROR ? UI_SURF3 : UI_ACC, us == UPD_ERROR ? UI_WARN : (SDL_Color){ 8, 20, 30, 255 }, H_UPD, 0, us != UPD_GETTING);
             y += ui_d(40);
@@ -1250,7 +1306,7 @@ static void menu_draw(SDL_Renderer *ren)
     y += ui_d(12);
     {
         struct { const char *k, *what; } hints[] = {
-            { "Esc", "Settings" }, { "F11", "Fullscreen" }, { "R", "Record" }, { "Tab", "USB / Network" }
+            { "Esc", "设置" }, { "F11", "全屏" }, { "R", "录制" }, { "Tab", "USB / 网络" }
         };
         float widths[4], gap = ui_d(16), total = 0;
         for (int i = 0; i < 4; i++) {
@@ -1299,12 +1355,12 @@ static void menu_draw(SDL_Renderer *ren)
         const char *dir = rec_dir_for_menu();
         if (dir[0]) {
             char line[1100];
-            snprintf(line, sizeof(line), "Recordings: %s", dir);
+            snprintf(line, sizeof(line), "录像目录：%s", dir);
             ui_text_fit(ren, line, (int)ui_d(16), oh - (int)ui_d(28), ui_px(12), 0, UI_FAINT, 0, ow > 40 ? ow - 32 : 200);
         }
-        if (g_mute) text_draw(ren, "Sound muted (M)", ow - (int)ui_d(16), oh - (int)ui_d(28), ui_px(12), 0, UI_WARN, 2);
+        if (g_mute) text_draw(ren, "已静音 (M)", ow - (int)ui_d(16), oh - (int)ui_d(28), ui_px(12), 0, UI_WARN, 2);
         if (rec_active()) {
-            char rs[200];
+            char rs[256];
             rec_status(rs, sizeof(rs));
             const char *r = rs + 5;
             const float w = text_width(r, ui_px(13), 1) + ui_d(36);

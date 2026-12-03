@@ -19,6 +19,8 @@
  * Then "Restart" starts the new viewer and this one exits. Builds without a
  * version (make, the Flatpak) do not update themselves: their packaging does.
  * Everything slow runs on a thread; the menus read g_upd.
+ *
+ * Modified 2026-12-03: Simplified Chinese UI localization and GuoDongG fork repo target.
  */
 #include "../../common/sft_version.h"
 #ifndef _WIN32
@@ -34,7 +36,7 @@
 #define SFT_VERSION "dev"
 #endif
 
-#define UPD_REPO "TomasUribe/switch-frame-tap"
+#define UPD_REPO "GuoDongG/switch-frame-tap-zh"
 
 enum { UPD_IDLE, UPD_CHECKING, UPD_LATEST, UPD_FOUND, UPD_GETTING, UPD_READY, UPD_ERROR, UPD_UNSUPPORTED };
 
@@ -42,17 +44,17 @@ static struct {
     SDL_atomic_t state;
     char tag[48];            /* the newer release */
     char url[600];           /* its asset for this platform */
-    char msg[200];           /* what went wrong, or why updating is off */
+    char msg[256];           /* what went wrong, or why updating is off */
     int failed_update;       /* the error came from an update (not a check) */
 } g_upd;
 static int g_upd_betas = 0;          /* viewer.ini update_betas: offer pre-releases too */
-static int g_upd_check = 1;          /* viewer.ini update_check: look once at start-up */
+static int g_upd_check = 0;          /* viewer.ini update_check: off by default in CN build */
 static char **g_upd_argv;            /* for the restart */
 static char g_upd_self[1024];        /* this program (Linux, Windows) or its .app (macOS) */
 static char g_upd_tmp[1024];
 
 static Uint32 g_upd_note_until = 0;  /* a passing note (upd_note) shows until then */
-static char g_upd_note[120];
+static char g_upd_note[192];
 
 static int upd_state(void) { return SDL_AtomicGet(&g_upd.state); }
 static void upd_note(const char *m) { snprintf(g_upd_note, sizeof(g_upd_note), "%s", m); g_upd_note_until = SDL_GetTicks() + 4000; }
@@ -207,19 +209,19 @@ static int upd_check_main(void *arg)
     else snprintf(url, sizeof(url), "https://api.github.com/repos/%s/releases/latest", UPD_REPO);
     const int rc = upd_curl(url, json, 30);
     if (rc != 0) {
-        upd_fail(0, rc < 0 || rc == 127 ? "Could not run curl - check for updates on GitHub" : "GitHub could not be reached");
+        upd_fail(0, rc < 0 || rc == 127 ? "无法调用 curl，请前往 GitHub 手动检查更新" : "无法连接到 GitHub");
         return 0;
     }
     char *b = upd_read(json, NULL);
     remove(json);
-    if (!b) { upd_fail(0, "GitHub's answer could not be read"); return 0; }
+    if (!b) { upd_fail(0, "无法读取 GitHub 返回的数据"); return 0; }
     /* the highest version in the answer: GitHub lists releases by date, and
      * a fix release can come after the next version's betas */
     char tag[48] = "", t[48];
     for (const char *p = b; (p = upd_json_str(p, "tag_name", t, sizeof(t))) != NULL; ) {
         if (t[0] && (!tag[0] || sft_version_cmp(t, tag) > 0)) snprintf(tag, sizeof(tag), "%s", t);
     }
-    if (!tag[0]) { free(b); upd_tmp_clean(); upd_fail(0, "GitHub's answer has no release"); return 0; }
+    if (!tag[0]) { free(b); upd_tmp_clean(); upd_fail(0, "GitHub 返回中未找到发布版本"); return 0; }
     if (sft_version_cmp(tag, SFT_VERSION) <= 0) { free(b); upd_tmp_clean(); upd_set(UPD_LATEST); return 0; }
     /* its asset for this platform: .../releases/download/<tag>/<name><suffix> */
     char want[96], u[600];
@@ -231,7 +233,7 @@ static int upd_check_main(void *arg)
         if (strstr(u, want) && n > sl && !strcmp(u + n - sl, suf)) { snprintf(g_upd.url, sizeof(g_upd.url), "%s", u); break; }
     }
     free(b);
-    if (!g_upd.url[0]) { upd_tmp_clean(); upd_fail(0, "The newest release has no viewer for this computer yet"); return 0; }
+    if (!g_upd.url[0]) { upd_tmp_clean(); upd_fail(0, "最新版本尚未提供适用于当前系统的查看器"); return 0; }
     snprintf(g_upd.tag, sizeof(g_upd.tag), "%s", tag);
     upd_set(UPD_FOUND);
     return 0;
@@ -309,25 +311,25 @@ static int upd_get_main(void *arg)
     char asset[1200], x[1200];
     snprintf(asset, sizeof(asset), "%s/update%s", g_upd_tmp, upd_asset_suffix());
     snprintf(x, sizeof(x), "%s/x", g_upd_tmp);
-    if (upd_curl(g_upd.url, asset, 900) != 0) { upd_fail(1, "The download did not finish - try again"); return 0; }
+    if (upd_curl(g_upd.url, asset, 900) != 0) { upd_fail(1, "下载未完成，请重试"); return 0; }
 #ifdef _WIN32
     wchar_t wx[1200], wself[1024];
     upd_widen(x, wx, 1200);
     CreateDirectoryW(wx, NULL);
     const char *tar[] = { "tar", "-xf", asset, "-C", x, NULL };
-    if (upd_run(tar) != 0) { upd_fail(1, "The download could not be unpacked (tar needs Windows 10 1803 or later)"); return 0; }
+    if (upd_run(tar) != 0) { upd_fail(1, "无法解压更新包 (需要 Windows 10 1803 及以上系统)"); return 0; }
     /* x\switch-frame-tap-<ver>-windows-viewer\... over the folder this .exe is in */
     wchar_t pat[1300], src[1300];
     swprintf(pat, 1300, L"%ls\\switch-frame-tap-*", wx);
     WIN32_FIND_DATAW fd;
     HANDLE h = FindFirstFileW(pat, &fd);
-    if (h == INVALID_HANDLE_VALUE) { upd_fail(1, "The download has no viewer in it"); return 0; }
+    if (h == INVALID_HANDLE_VALUE) { upd_fail(1, "更新包中未找到查看器程序"); return 0; }
     swprintf(src, 1300, L"%ls\\%ls", wx, fd.cFileName);
     FindClose(h);
     upd_widen(g_upd_self, wself, 1024);
     wchar_t *slash = wcsrchr(wself, L'\\');
     if (slash) *slash = 0;
-    if (!upd_swap_tree(src, wself)) { upd_fail(1, "Some files could not be replaced - is the folder read-only?"); return 0; }
+    if (!upd_swap_tree(src, wself)) { upd_fail(1, "部分文件无法替换，请检查目录是否为只读"); return 0; }
 #elif defined(__APPLE__)
     mkdir(x, 0755);
     const char *ditto[] = { "ditto", "-x", "-k", asset, x, NULL };
@@ -397,7 +399,7 @@ static void upd_check(void)
     if (s == UPD_CHECKING || s == UPD_GETTING || s == UPD_READY || s == UPD_UNSUPPORTED) return;
     upd_set(UPD_CHECKING);
     SDL_Thread *t = SDL_CreateThread(upd_check_main, "update-check", NULL);
-    if (t) SDL_DetachThread(t); else upd_fail(0, "Could not start the check");
+    if (t) SDL_DetachThread(t); else upd_fail(0, "无法启动更新检查");
 }
 
 static void upd_get(void)
@@ -405,7 +407,7 @@ static void upd_get(void)
     if (upd_state() != UPD_FOUND && !(upd_state() == UPD_ERROR && g_upd.failed_update)) return;
     upd_set(UPD_GETTING);
     SDL_Thread *t = SDL_CreateThread(upd_get_main, "update-get", NULL);
-    if (t) SDL_DetachThread(t); else upd_fail(1, "Could not start the download");
+    if (t) SDL_DetachThread(t); else upd_fail(1, "无法启动更新下载");
 }
 
 /* the new viewer starts; this one ends */
@@ -431,7 +433,7 @@ static void upd_restart(void)
     for (int fd = 3; fd < 4096; fd++) close(fd);
     execv(g_upd_self, g_upd_argv);
 #endif
-    upd_fail(1, "Restart the viewer to use the new version");
+    upd_fail(1, "请重启查看器以启用新版本");
 }
 
 /* at start-up: where this program is, the previous update's leftovers, and
@@ -442,7 +444,7 @@ static void upd_init(char **argv)
     upd_set(UPD_IDLE);
     const char *ver = SFT_VERSION;
     if (!strcmp(ver, "dev") || !upd_asset_suffix()) {
-        snprintf(g_upd.msg, sizeof(g_upd.msg), "Built from source - updates come with your build");
+        snprintf(g_upd.msg, sizeof(g_upd.msg), "本地编译版本 - 不支持自动更新");
         upd_set(UPD_UNSUPPORTED);
         return;
     }
@@ -519,12 +521,12 @@ static const char *upd_status(char *b, size_t cap)
 {
     if (g_upd_note_until && SDL_TICKS_PASSED(g_upd_note_until, SDL_GetTicks()) == 0) return g_upd_note;
     switch (upd_state()) {
-    case UPD_CHECKING: return "Checking GitHub...";
-    case UPD_LATEST: snprintf(b, cap, "Up to date (%s)", SFT_VERSION); return b;
-    case UPD_FOUND: snprintf(b, cap, "%s is available (you have %s)", g_upd.tag, SFT_VERSION); return b;
-    case UPD_GETTING: snprintf(b, cap, "Downloading %s...", g_upd.tag); return b;
-    case UPD_READY: snprintf(b, cap, "%s is installed - restart to use it", g_upd.tag); return b;
+    case UPD_CHECKING: return "正在检查 GitHub 更新...";
+    case UPD_LATEST: snprintf(b, cap, "已是最新版本 (%s)", SFT_VERSION); return b;
+    case UPD_FOUND: snprintf(b, cap, "发现新版 %s (当前 %s)", g_upd.tag, SFT_VERSION); return b;
+    case UPD_GETTING: snprintf(b, cap, "正在下载 %s...", g_upd.tag); return b;
+    case UPD_READY: snprintf(b, cap, "%s 已安装，重启后生效", g_upd.tag); return b;
     case UPD_ERROR: case UPD_UNSUPPORTED: return g_upd.msg;
-    default: snprintf(b, cap, "Version %s", SFT_VERSION); return b;
+    default: snprintf(b, cap, "版本 %s (汉化版)", SFT_VERSION); return b;
     }
 }
